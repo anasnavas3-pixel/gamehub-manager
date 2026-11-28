@@ -1,0 +1,88 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: #070a0f;
+  color: #e6ecf3;
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #0b1018;
+}
+::-webkit-scrollbar-thumb {
+  background: #1c2738;
+  border-radius: 8px;
+  border: 2px solid #0b1018;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #283449;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-white/5 bg-ink-850/80 shadow-card backdrop-blur;
+  }
+  .card-hover {
+    @apply transition-all duration-200 hover:border-neon-500/30 hover:shadow-neon;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-ink-900 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-neon-500 text-ink-950 hover:bg-neon-400 focus:ring-neon-500;
+  }
+  .btn-secondary {
+    @apply btn border border-white/10 bg-ink-700/60 text-white hover:border-grape-400/50 hover:bg-ink-600/60 focus:ring-grape-400;
+  }
+  .btn-ghost {
+    @apply btn text-slate-300 hover:bg-white/5 hover:text-white focus:ring-white/20;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium;
+  }
+  .input {
+    @apply w-full rounded-lg border border-white/10 bg-ink-900/70 px-3 py-2 text-sm text-white placeholder-slate-500 outline-none transition focus:border-neon-500/50 focus:ring-2 focus:ring-neon-500/20;
+  }
+  .label {
+    @apply mb-1 block text-xs font-medium uppercase tracking-wider text-slate-400;
+  }
+  .section-title {
+    @apply font-display text-lg font-semibold text-white;
+  }
+  .stat-tick {
+    @apply text-xs font-medium;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+  .glow-text {
+    text-shadow: 0 0 18px rgba(6, 232, 94, 0.45);
+  }
+}
