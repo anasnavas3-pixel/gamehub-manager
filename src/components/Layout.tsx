@@ -35,8 +35,15 @@ export default function Layout({ current, onNavigate, children }: LayoutProps) {
     setMobileOpen(false);
   }, [current]);
 
-  const mainItems = navItems.filter((n) => n.group === 'main');
-  const manageItems = navItems.filter((n) => n.group === 'manage' && (n.key !== 'settings' || role === 'owner'));
+  const staffAllowed: PageKey[] = ['dashboard', 'pc', 'ps5', 'xbox', 'billing', 'profile'];
+  const mainItems = navItems.filter((n) =>
+    n.group === 'main' && (role !== 'staff' || staffAllowed.includes(n.key))
+  );
+  const manageItems = navItems.filter((n) =>
+    n.group === 'manage' &&
+    (role !== 'staff' || n.key === 'profile') &&
+    (n.key !== 'settings' || role === 'owner')
+  );
 
   const NavList = ({ items }: { items: typeof navItems }) => (
     <nav className="space-y-1">
@@ -78,7 +85,7 @@ export default function Layout({ current, onNavigate, children }: LayoutProps) {
           </div>
           <div className="leading-tight">
             <p className="font-display text-base font-semibold text-white">{settings.cafeName}</p>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-neon-400/80">Manager</p>
+            <p className="text-[10px] uppercase tracking-[0.2em] text-neon-400/80">{role === 'owner' ? 'Owner workspace' : role === 'manager' ? 'Manager workspace' : 'Staff workspace'}</p>
           </div>
         </div>
         <div className="flex-1 space-y-6 overflow-y-auto px-3 py-5 scrollbar-thin">
