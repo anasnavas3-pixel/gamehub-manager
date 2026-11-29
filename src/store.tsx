@@ -265,7 +265,11 @@ export function StoreProvider({children}: {children: ReactNode}) {
     const normalizedPhone = `+91${phone.replace(/\\D/g, "").slice(-10)}`;
     const {error} = await supabase.auth.signInWithOtp({
       phone: normalizedPhone,
-      options: { shouldCreateUser: true, data: { full_name: fullName.trim() || "GameHub User" } },
+      options: {
+        channel: "whatsapp",
+        shouldCreateUser: true,
+        data: { full_name: fullName.trim() || "GameHub User" },
+      },
     });
     return error ? {error: error.message} : {};
   }, []);
