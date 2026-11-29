@@ -142,9 +142,10 @@ export default function Settings() {
         </div>
       </Card>
 
+      {saveError && <p role="alert" className="text-right text-sm text-rose-300">{saveError}</p>}
       <div className="flex justify-end">
-        <button onClick={save} className={saved ? 'btn bg-neon-500/15 text-neon-300 ring-1 ring-neon-500/30' : 'btn-primary'}>
-          {saved ? <><Check className="h-4 w-4" /> Saved</> : <><Save className="h-4 w-4" /> Save Settings</>}
+        <button onClick={() => void save()} disabled={saving} className={saved ? 'btn bg-neon-500/15 text-neon-300 ring-1 ring-neon-500/30' : 'btn-primary disabled:cursor-not-allowed disabled:opacity-60'}>
+          {saving ? 'Saving…' : saved ? <><Check className="h-4 w-4" /> Saved</> : <><Save className="h-4 w-4" /> Save Settings</>}
         </button>
       </div>
     </div>
