@@ -23,6 +23,7 @@ const pageTitles: Record<PageKey, string> = {
   reports: 'Reports & Analytics',
   settings: 'Settings',
   profile: 'My Profile',
+  devices: 'Device Control',
 };
 
 export default function Layout({ current, onNavigate, children }: LayoutProps) {
