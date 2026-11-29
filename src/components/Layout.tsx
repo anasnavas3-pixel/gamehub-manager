@@ -14,6 +14,7 @@ const pageTitles: Record<PageKey, string> = {
   dashboard: 'Dashboard',
   pc: 'PC Gaming Stations',
   ps5: 'PS5 Gaming Stations',
+  xbox: 'Xbox Gaming Stations',
   billing: 'Billing & Invoices',
   customers: 'Customers',
   memberships: 'Memberships',
