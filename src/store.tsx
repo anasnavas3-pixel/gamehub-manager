@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped until generated database types are added. */
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
@@ -250,7 +251,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
   }, []);
 
   const signUp = useCallback(async (email: string, password: string, fullName: string) => {
-    const {data, error} = await supabase.auth.signUp({
+    const {error} = await supabase.auth.signUp({
       email,
       password,
       options: {
