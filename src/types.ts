@@ -21,6 +21,8 @@ export interface Session {
   customerName: string;
   startTime: string; // ISO
   minutesUsed: number;
+  bookedMinutes?: number;
+  expiresAt?: string | null;
   ratePerHour: number;
   addOns?: { label: string; amount: number }[];
   status: 'running' | 'paused';
