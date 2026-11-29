@@ -15,6 +15,19 @@ export const formatTime = (iso: string): string =>
 export const formatDate = (iso: string): string =>
   new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
+export const getSessionMinutes = (
+  startTime: string,
+  minutesUsed: number,
+  isRunning: boolean,
+  now = Date.now(),
+): number => {
+  if (!isRunning) return Math.max(0, minutesUsed);
+  const startedAt = new Date(startTime).getTime();
+  if (!Number.isFinite(startedAt)) return Math.max(0, minutesUsed);
+  const elapsed = Math.max(0, Math.floor((now - startedAt) / 60_000));
+  return Math.max(0, minutesUsed) + elapsed;
+};
+
 export const formatDuration = (minutes: number): string => {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;

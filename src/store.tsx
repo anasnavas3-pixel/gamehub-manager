@@ -351,9 +351,15 @@ export function StoreProvider({children}: {children: ReactNode}) {
   const pauseSession = useCallback(async (sessionId: string) => {
     if (!businessId) return;
     const session = sessions.find((s) => s.id === sessionId);
+    if (!session || session.status !== "running") return;
+    const elapsedMinutes = Math.max(0, Math.floor(
+      (Date.now() - new Date(session.startTime).getTime()) / 60_000
+    ));
+    const totalMinutes = session.minutesUsed + elapsedMinutes;
     const {error} = await supabase.from("sessions").update({
       status: "paused",
       session_status: "paused",
+      minutes_used: totalMinutes,
     }).eq("id", sessionId).eq("business_id", businessId);
     if (error) { console.error("Pause failed:", error.message); return; }
     if (session) {
@@ -366,9 +372,11 @@ export function StoreProvider({children}: {children: ReactNode}) {
   const resumeSession = useCallback(async (sessionId: string) => {
     if (!businessId) return;
     const session = sessions.find((s) => s.id === sessionId);
+    if (!session || session.status !== "paused") return;
     const {error} = await supabase.from("sessions").update({
       status: "active",
       session_status: "running",
+      start_time: nowIso(),
     }).eq("id", sessionId).eq("business_id", businessId);
     if (error) { console.error("Resume failed:", error.message); return; }
     if (session) {
@@ -381,7 +389,10 @@ export function StoreProvider({children}: {children: ReactNode}) {
   const endSession = useCallback((sessionId: string): Transaction | undefined => {
     const ended = sessions.find(s => s.id === sessionId);
     if (!ended) return undefined;
-    const minutes = Math.max(1, ended.minutesUsed);
+    const elapsedMinutes = ended.status === "running"
+      ? Math.max(0, Math.floor((Date.now() - new Date(ended.startTime).getTime()) / 60_000))
+      : 0;
+    const minutes = Math.max(1, ended.minutesUsed + elapsedMinutes);
     const amount = Math.round((ended.ratePerHour / 60) * minutes +
       (ended.addOns || []).reduce((sum, a) => sum + a.amount, 0));
     const tx: Transaction = {
