@@ -13,11 +13,12 @@ const typeTone: Record<Transaction['type'], 'neon' | 'grape' | 'amber' | 'sky'> 
 };
 
 export default function Billing() {
-  const { transactions, addTransaction, sessions, endSession, stations } = useStore();
+  const { transactions, addTransaction, sessions, endSession, stations, markTransactionPaid } = useStore();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | Transaction['type']>('all');
   const [showNew, setShowNew] = useState(false);
   const [receipt, setReceipt] = useState<Transaction | null>(null);
+  const [pendingMethods, setPendingMethods] = useState<Record<string, Transaction['method']>>({});
 
   // new invoice form
   const [form, setForm] = useState({
@@ -186,6 +187,7 @@ export default function Billing() {
                   <th className="hidden px-5 py-2 font-medium lg:table-cell">Method</th>
                   <th className="px-5 py-2 font-medium">Status</th>
                   <th className="px-5 py-2 text-right font-medium">Amount</th>
+                  <th className="px-5 py-2 font-medium">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -206,6 +208,23 @@ export default function Billing() {
                     </td>
                     <td className="px-5 py-3 text-right font-semibold text-white">
                       {formatINRExact(t.amount)}
+                    </td>
+                    <td className="px-5 py-3">
+                      {t.status === 'pending' && (
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label={`Payment method for ${t.customerName}`}
+                            value={pendingMethods[t.id] || t.method}
+                            onChange={(e) => setPendingMethods((current) => ({ ...current, [t.id]: e.target.value as Transaction['method'] }))}
+                            className="rounded-md border border-white/10 bg-ink-900 px-2 py-1 text-xs text-white"
+                          >
+                            <option value="cash">Cash</option>
+                            <option value="upi">UPI</option>
+                            <option value="card">Card</option>
+                          </select>
+                          <button onClick={() => void markTransactionPaid(t.id, pendingMethods[t.id] || t.method)} className="btn-primary !px-2 !py-1 text-xs">Mark paid</button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
