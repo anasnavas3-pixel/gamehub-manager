@@ -25,7 +25,7 @@ const pageTitles: Record<PageKey, string> = {
 
 export default function Layout({ current, onNavigate, children }: LayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { settings, sessions } = useStore();
+  const { settings, sessions, user, signOut } = useStore();
   const activeCount = sessions.filter((s) => s.status === 'running').length;
 
   useEffect(() => {
@@ -98,10 +98,10 @@ export default function Layout({ current, onNavigate, children }: LayoutProps) {
               <Gamepad2 className="h-4 w-4" />
             </div>
             <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-sm font-medium text-white">Admin</p>
-              <p className="truncate text-xs text-slate-500">owner@gamehub</p>
+              <p className="truncate text-sm font-medium text-white">{user?.user_metadata?.full_name || user?.email?.split("@")[0] || "User"}</p>
+              <p className="truncate text-xs text-slate-500">{user?.email || ""}</p>
             </div>
-            <button className="text-slate-500 hover:text-slate-300" aria-label="Sign out">
+            <button onClick={() => void signOut()} className="text-slate-500 hover:text-slate-300" aria-label="Sign out">
               <LogOut className="h-4 w-4" />
             </button>
           </div>
