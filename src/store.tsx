@@ -34,7 +34,7 @@ interface Store {
   createBusiness: (name: string) => Promise<{error?: string}>;
   refreshData: () => Promise<void>;
   startSession: (stationId: string, customerName: string) => Promise<void>;
-  endSession: (sessionId: string) => Transaction | undefined;
+  endSession: (sessionId: string) => Promise<Transaction | undefined>;
   pauseSession: (sessionId: string) => Promise<void>;
   resumeSession: (sessionId: string) => Promise<void>;
   setStationStatus: (stationId: string, status: GamingStation["status"]) => Promise<void>;
@@ -386,48 +386,74 @@ export function StoreProvider({children}: {children: ReactNode}) {
     await loadWorkspace(user);
   }, [businessId, sessions, loadWorkspace, user]);
 
-  const endSession = useCallback((sessionId: string): Transaction | undefined => {
-    const ended = sessions.find(s => s.id === sessionId);
+  const endSession = useCallback(async (sessionId: string): Promise<Transaction | undefined> => {
+    if (!businessId) return undefined;
+    const ended = sessions.find((session) => session.id === sessionId);
     if (!ended) return undefined;
+
     const elapsedMinutes = ended.status === "running"
       ? Math.max(0, Math.floor((Date.now() - new Date(ended.startTime).getTime()) / 60_000))
       : 0;
     const minutes = Math.max(1, ended.minutesUsed + elapsedMinutes);
     const amount = Math.round((ended.ratePerHour / 60) * minutes +
-      (ended.addOns || []).reduce((sum, a) => sum + a.amount, 0));
-    const tx: Transaction = {
-      id: sessionId, time: nowIso(), customerName: ended.customerName,
-      stationName: ended.stationName, type: "session", amount,
-      method: "cash", status: "paid",
-    };
-    setSessions(prev => prev.filter(s => s.id !== sessionId));
-    setStations(prev => prev.map(s => s.id === ended.stationId
-      ? {...s, status: "available", sessionId: undefined} : s));
-    setTransactions(prev => [tx, ...prev]);
-    setCustomers(prev => prev.map(c => c.name === ended.customerName
-      ? {...c, visits: c.visits + 1, totalSpent: c.totalSpent + amount, lastVisit: nowIso()} : c));
+      (ended.addOns || []).reduce((sum, addon) => sum + addon.amount, 0));
+    const paidAt = nowIso();
 
-    if (businessId) {
-      void (async () => {
-        const {error} = await supabase.from("sessions").update({
-          status: "completed", session_status: "ended",
-          minutes_used: minutes, calculated_amount: amount,
-          ended_at: nowIso(),
-        }).eq("id", sessionId).eq("business_id", businessId);
-        if (error) console.error("End session failed:", error.message);
-        await supabase.from("stations").update({
-          status: "available", active_session_id: null,
-        }).eq("id", ended.stationId).eq("business_id", businessId);
-        await supabase.from("transactions").insert({
-          business_id: businessId, session_id: sessionId,
-          subtotal: amount, discount_amount: 0, total_amount: amount,
-          payment_method: "cash", tx_time: tx.time,
-          customer_name: ended.customerName, station_name: ended.stationName,
-          tx_type: "session", amount, tx_status: "paid",
-        });
-        await loadWorkspace(user);
-      })();
+    // The unique session_id index is the final safeguard against double checkout.
+    const { data: existing } = await supabase.from("transactions")
+      .select("*").eq("business_id", businessId).eq("session_id", sessionId).maybeSingle();
+
+    let savedTransaction = existing;
+    if (!savedTransaction) {
+      const { data, error } = await supabase.from("transactions").insert({
+        business_id: businessId, session_id: sessionId,
+        subtotal: amount, discount_amount: 0, total_amount: amount,
+        payment_method: "cash", tx_time: paidAt,
+        customer_name: ended.customerName, station_name: ended.stationName,
+        tx_type: "session", amount, tx_status: "paid",
+      }).select("*").single();
+
+      if (error) {
+        // A simultaneous checkout may have inserted the same session first.
+        const { data: duplicate } = await supabase.from("transactions")
+          .select("*").eq("business_id", businessId).eq("session_id", sessionId).maybeSingle();
+        if (!duplicate) {
+          console.error("Checkout could not be saved:", error.message);
+          return undefined;
+        }
+        savedTransaction = duplicate;
+      } else {
+        savedTransaction = data;
+      }
     }
+
+    const { error: sessionError } = await supabase.from("sessions").update({
+      status: "completed", session_status: "ended",
+      minutes_used: minutes, calculated_amount: Number(savedTransaction.amount ?? amount),
+      ended_at: paidAt,
+    }).eq("id", sessionId).eq("business_id", businessId);
+    if (sessionError) {
+      console.error("Payment saved, but session status update failed:", sessionError.message);
+    }
+
+    await supabase.from("stations").update({
+      status: "available", active_session_id: null,
+    }).eq("id", ended.stationId).eq("business_id", businessId);
+
+    const tx: Transaction = {
+      id: String(savedTransaction.id), time: String(savedTransaction.tx_time || paidAt),
+      customerName: String(savedTransaction.customer_name || ended.customerName),
+      stationName: String(savedTransaction.station_name || ended.stationName),
+      type: "session", amount: Number(savedTransaction.amount ?? amount),
+      method: savedTransaction.payment_method === "upi" || savedTransaction.payment_method === "card"
+        ? savedTransaction.payment_method : "cash",
+      status: savedTransaction.tx_status === "pending" ? "pending" : "paid",
+    };
+
+    setSessions((previous) => previous.filter((session) => session.id !== sessionId));
+    setStations((previous) => previous.map((station) => station.id === ended.stationId
+      ? { ...station, status: "available", sessionId: undefined } : station));
+    await loadWorkspace(user);
     return tx;
   }, [sessions, businessId, loadWorkspace, user]);
 

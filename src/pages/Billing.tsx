@@ -115,9 +115,15 @@ export default function Billing() {
                       {formatINRExact(amount)}
                     </span>
                     <button
-                      onClick={() => {
-                        const tx = endSession(s.id);
-                        if (tx) setReceipt(tx);
+                      onClick={async (event) => {
+                        const button = event.currentTarget;
+                        button.disabled = true;
+                        try {
+                          const tx = await endSession(s.id);
+                          if (tx) setReceipt(tx);
+                        } finally {
+                          button.disabled = false;
+                        }
                       }}
                       className="btn-primary !py-1.5 !px-3 text-xs"
                     >
