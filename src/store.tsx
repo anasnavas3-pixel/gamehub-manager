@@ -291,31 +291,32 @@ export function StoreProvider({children}: {children: ReactNode}) {
   }, [user, loadWorkspace]);
 
   const setSettings = useCallback(async (s: AppSettings) => {
-    setSettingsState(s);
-    if (!businessId) return;
-    const values = {
-      cafe_name: s.cafeName,
-      pc_hourly_rate: s.pcHourlyRate,
-      ps5_hourly_rate: s.ps5HourlyRate,
-      ps5_multiplayer_rate: s.ps5MultiplayerRate,
-      currency: s.currency,
-      currency_code: s.currency,
-      tax_pct: s.taxPct,
-      membership_discount_pct: s.membershipDiscountPct,
-      opening_time: s.openingTime,
-      closing_time: s.closingTime,
-      phone: s.phone,
-      address: s.address,
-      updated_at: nowIso(),
-    };
-    const {data: existing} = await supabase.from("app_settings")
-      .select("id").eq("business_id", businessId).limit(1);
-    if (existing?.[0]) {
-      await supabase.from("app_settings").update(values)
-        .eq("id", existing[0].id);
-    } else {
-      await supabase.from("app_settings").insert({...values, business_id: businessId});
+    if (businessId) {
+      const values = {
+        cafe_name: s.cafeName,
+        pc_hourly_rate: s.pcHourlyRate,
+        ps5_hourly_rate: s.ps5HourlyRate,
+        ps5_multiplayer_rate: s.ps5MultiplayerRate,
+        currency: s.currency,
+        currency_code: s.currency,
+        tax_pct: s.taxPct,
+        membership_discount_pct: s.membershipDiscountPct,
+        opening_time: s.openingTime,
+        closing_time: s.closingTime,
+        phone: s.phone,
+        address: s.address,
+        updated_at: nowIso(),
+      };
+      const { data: existing, error: lookupError } = await supabase.from("app_settings")
+        .select("id").eq("business_id", businessId).limit(1);
+      if (lookupError) throw lookupError;
+
+      const { error: saveError } = existing?.[0]
+        ? await supabase.from("app_settings").update(values).eq("id", existing[0].id)
+        : await supabase.from("app_settings").insert({ ...values, business_id: businessId });
+      if (saveError) throw saveError;
     }
+    setSettingsState(s);
   }, [businessId]);
 
   const startSession = useCallback(async (stationId: string, customerName: string) => {
