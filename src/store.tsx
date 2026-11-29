@@ -1,28 +1,25 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
-import type {
-  AppSettings,
-  Customer,
-  Expense,
-  InventoryItem,
-  Membership,
-  Session,
-  Transaction,
-  GamingStation,
-} from '@/types';
-import {
-  defaultSettings,
-  initialStations,
-  initialSessions,
-  initialTransactions,
-  initialCustomers,
-  initialMemberships,
-  initialInventory,
-  initialExpenses,
-} from '@/data';
+import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
+import type { User } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase";
+import type { AppSettings, Customer, Expense, InventoryItem, Membership, Session, Transaction, GamingStation } from "@/types";
+
+export type MemberRole = "owner" | "manager" | "customer" | null;
+
+const emptySettings: AppSettings = {
+  cafeName: "GameHub Manager", pcHourlyRate: 100, ps5HourlyRate: 150,
+  ps5MultiplayerRate: 220, currency: "INR", taxPct: 0,
+  membershipDiscountPct: 10, openingTime: "10:00", closingTime: "22:00",
+  phone: "", address: "Kakkanad, Kochi, Kerala",
+};
+const nowIso = () => new Date().toISOString();
 
 interface Store {
+  user: User | null;
+  authLoading: boolean;
+  businessId: string | null;
+  role: MemberRole;
   settings: AppSettings;
-  setSettings: (s: AppSettings) => void;
+  setSettings: (s: AppSettings) => Promise<void>;
   stations: GamingStation[];
   sessions: Session[];
   transactions: Transaction[];
@@ -30,180 +27,530 @@ interface Store {
   memberships: Membership[];
   inventory: InventoryItem[];
   expenses: Expense[];
-  startSession: (stationId: string, customerName: string) => void;
+  signIn: (email: string, password: string) => Promise<{error?: string}>;
+  signUp: (email: string, password: string, fullName: string) => Promise<{error?: string}>;
+  signOut: () => Promise<void>;
+  createBusiness: (name: string) => Promise<{error?: string}>;
+  refreshData: () => Promise<void>;
+  startSession: (stationId: string, customerName: string) => Promise<void>;
   endSession: (sessionId: string) => Transaction | undefined;
-  pauseSession: (sessionId: string) => void;
-  resumeSession: (sessionId: string) => void;
-  setStationStatus: (stationId: string, status: GamingStation['status']) => void;
-  addTransaction: (t: Omit<Transaction, 'id' | 'time' | 'status'> & { status?: Transaction['status'] }) => void;
-  addExpense: (e: Omit<Expense, 'id'>) => void;
-  addInventoryItem: (i: Omit<InventoryItem, 'id'>) => void;
-  adjustStock: (id: string, delta: number) => void;
-  addCustomer: (c: Omit<Customer, 'id' | 'visits' | 'totalSpent' | 'lastVisit'>) => void;
-  addMembership: (m: Omit<Membership, 'id'>) => void;
+  pauseSession: (sessionId: string) => Promise<void>;
+  resumeSession: (sessionId: string) => Promise<void>;
+  setStationStatus: (stationId: string, status: GamingStation["status"]) => Promise<void>;
+  addTransaction: (t: Omit<Transaction, "id" | "time" | "status"> & {status?: Transaction["status"]}) => Promise<void>;
+  addExpense: (e: Omit<Expense, "id">) => Promise<void>;
+  addInventoryItem: (i: Omit<InventoryItem, "id">) => Promise<void>;
+  adjustStock: (id: string, delta: number) => Promise<void>;
+  addCustomer: (c: Omit<Customer, "id" | "visits" | "totalSpent" | "lastVisit">) => Promise<void>;
+  addMembership: (m: Omit<Membership, "id">) => Promise<void>;
 }
 
 const StoreContext = createContext<Store | null>(null);
 
-const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 9)}`;
-const nowIso = () => new Date().toISOString();
+export function StoreProvider({children}: {children: ReactNode}) {
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [businessId, setBusinessId] = useState<string | null>(null);
+  const [role, setRole] = useState<MemberRole>(null);
+  const [settings, setSettingsState] = useState<AppSettings>(emptySettings);
+  const [stations, setStations] = useState<GamingStation[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [memberships, setMemberships] = useState<Membership[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<AppSettings>(defaultSettings);
-  const [stations, setStations] = useState<GamingStation[]>(initialStations);
-  const [sessions, setSessions] = useState<Session[]>(initialSessions);
-  const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
-  const [customers, setCustomers] = useState<Customer[]>(initialCustomers);
-  const [memberships, setMemberships] = useState<Membership[]>(initialMemberships);
-  const [inventory, setInventory] = useState<InventoryItem[]>(initialInventory);
-  const [expenses, setExpenses] = useState<Expense[]>(initialExpenses);
+  const loadWorkspace = useCallback(async (currentUser: User | null) => {
+    if (!currentUser) {
+      setBusinessId(null); setRole(null);
+      setStations([]); setSessions([]); setTransactions([]); setCustomers([]);
+      setMemberships([]); setInventory([]); setExpenses([]);
+      setSettingsState(emptySettings);
+      return;
+    }
 
-  const startSession = useCallback((stationId: string, customerName: string) => {
-    const station = stations.find((s) => s.id === stationId);
-    if (!station || station.status !== 'available') return;
-    const id = uid('s');
-    const session: Session = {
-      id,
-      stationId,
-      stationName: station.name,
-      stationType: station.type,
-      customerName: customerName.trim() || 'Guest',
-      startTime: nowIso(),
-      minutesUsed: 0,
-      ratePerHour: station.hourlyRate,
-      status: 'running',
+    const {data: memberRows, error: memberError} = await supabase
+      .from("business_members").select("business_id,role")
+      .eq("user_id", currentUser.id).limit(1);
+    if (memberError) { console.error("Membership load failed:", memberError.message); return; }
+
+    const member = memberRows?.[0];
+    if (!member?.business_id) {
+      setBusinessId(null); setRole("customer");
+      setStations([]); setSessions([]); setTransactions([]); setCustomers([]);
+      setMemberships([]); setInventory([]); setExpenses([]);
+      return;
+    }
+
+    const bizId = String(member.business_id);
+    setBusinessId(bizId);
+    setRole((member.role as MemberRole) || "manager");
+
+    const results = await Promise.all([
+      supabase.from("stations").select("*").eq("business_id", bizId).order("created_at"),
+      supabase.from("sessions").select("*").eq("business_id", bizId).in("session_status", ["running","paused"]),
+      supabase.from("transactions").select("*").eq("business_id", bizId).order("tx_time",{ascending:false}),
+      supabase.from("customers").select("*").eq("business_id", bizId).order("created_at",{ascending:false}),
+      supabase.from("memberships").select("*").eq("business_id", bizId).order("created_at",{ascending:false}),
+      supabase.from("inventory_items").select("*").eq("business_id", bizId).order("created_at"),
+      supabase.from("expenses").select("*").eq("business_id", bizId).order("expense_date",{ascending:false}),
+      supabase.from("app_settings").select("*").eq("business_id", bizId).limit(1),
+    ]);
+    const [st,se,tx,cu,me,inv,ex,sett] = results;
+    for (const r of results) if (r.error) console.error("Workspace load warning:", r.error.message);
+
+    const sessionRows = se.data || [];
+    setSessions(sessionRows.map((r:any) => ({
+      id:String(r.id), stationId:String(r.station_id), stationName:String(r.station_name || ""),
+      stationType:r.station_type === "ps5" ? "ps5" : "pc",
+      customerName:String(r.customer_name || "Guest"),
+      startTime:String(r.start_time || r.started_at || nowIso()),
+      minutesUsed:Number(r.minutes_used || 0), ratePerHour:Number(r.rate_per_hour || 0),
+      addOns:Array.isArray(r.add_ons) ? r.add_ons : [],
+      status:r.session_status === "paused" || r.status === "paused" ? "paused" : "running",
+    })));
+
+    setStations((st.data || []).map((r:any) => {
+      const active = sessionRows.find((s:any) => String(s.station_id) === String(r.id));
+      const dbStatus = String(r.status || "available");
+      return {
+        id:String(r.id), name:String(r.name || ""),
+        type:r.station_type === "ps5" ? "ps5" : "pc",
+        status:active ? "active" : dbStatus === "maintenance" ? "maintenance" :
+          dbStatus === "available" ? "available" : dbStatus === "offline" ? "offline" : "available",
+        specs:String(r.specs || r.hardware_spec || ""),
+        hourlyRate:Number(r.hourly_rate || 0),
+        sessionId:active ? String(active.id) : undefined,
+      };
+    }));
+
+    setTransactions((tx.data || []).map((r:any) => ({
+      id:String(r.id), time:String(r.tx_time || r.created_at || nowIso()),
+      customerName:String(r.customer_name || "Walk-in"),
+      stationName:String(r.station_name || "Counter"),
+      type:["session","membership","snack","topup"].includes(r.tx_type) ? r.tx_type : "session",
+      amount:Number(r.amount ?? r.total_amount ?? 0),
+      method:["cash","upi","card"].includes(r.payment_method) ? r.payment_method : "cash",
+      status:r.tx_status === "pending" ? "pending" : "paid",
+    })));
+
+    setCustomers((cu.data || []).map((r:any) => ({
+      id:String(r.id), name:String(r.name || r.full_name || ""),
+      phone:String(r.phone || ""), email:r.email || undefined,
+      visits:Number(r.visits || 0), totalSpent:Number(r.total_spent || 0),
+      lastVisit:String(r.last_visit || r.created_at || nowIso()),
+      membershipTier:["none","bronze","silver","gold"].includes(r.membership_tier) ? r.membership_tier : "none",
+      balance:Number(r.balance || 0),
+    })));
+
+    setMemberships((me.data || []).map((r:any) => ({
+      id:String(r.id), tier:["bronze","silver","gold"].includes(r.tier) ? r.tier : "bronze",
+      customerName:String(r.customer_name || ""), startDate:String(r.start_date || r.starts_at || nowIso()),
+      endDate:String(r.end_date || r.expires_at || nowIso()), price:Number(r.price || 0),
+      discountPct:Number(r.discount_pct ?? r.discount_percent ?? 0),
+      status:["active","expired","cancelled"].includes(r.status) ? r.status : "active",
+    })));
+
+    setInventory((inv.data || []).map((r:any) => ({
+      id:String(r.id), name:String(r.name || ""),
+      category:["snack","beverage","accessory","peripheral"].includes(r.category) ? r.category : "beverage",
+      stock:Number(r.stock ?? r.stock_quantity ?? 0), unitPrice:Number(r.unit_price || 0),
+      reorderLevel:Number(r.reorder_level ?? 5),
+    })));
+
+    setExpenses((ex.data || []).map((r:any) => ({
+      id:String(r.id), date:String(r.expense_date || r.created_at || nowIso()),
+      category:["rent","electricity","salary","maintenance","supplies","other"].includes(r.category) ? r.category : "other",
+      description:String(r.description || r.title || ""), amount:Number(r.amount || 0),
+    })));
+
+    const s = sett.data?.[0];
+    if (s) setSettingsState({
+      cafeName:String(s.cafe_name || "GameHub Manager"),
+      pcHourlyRate:Number(s.pc_hourly_rate ?? 100), ps5HourlyRate:Number(s.ps5_hourly_rate ?? 150),
+      ps5MultiplayerRate:Number(s.ps5_multiplayer_rate ?? 220),
+      currency:String(s.currency || s.currency_code || "INR"), taxPct:Number(s.tax_pct || 0),
+      membershipDiscountPct:Number(s.membership_discount_pct ?? 10),
+      openingTime:String(s.opening_time || "10:00"), closingTime:String(s.closing_time || "22:00"),
+      phone:String(s.phone || ""), address:String(s.address || "Kakkanad, Kochi, Kerala"),
+    });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(async ({data}) => {
+      if (!active) return;
+      const currentUser = data.session?.user ?? null;
+      setUser(currentUser);
+      await loadWorkspace(currentUser);
+      if (active) setAuthLoading(false);
+    });
+    const {data: listener} = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!active) return;
+      const currentUser = session?.user ?? null;
+      setUser(currentUser);
+      await loadWorkspace(currentUser);
+      if (active) setAuthLoading(false);
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
     };
-    setSessions((prev) => [...prev, session]);
-    setStations((prev) =>
-      prev.map((s) => (s.id === stationId ? { ...s, status: 'active', sessionId: id } : s)),
-    );
-  }, [stations]);
+  }, [loadWorkspace]);
+
+  const refreshData = useCallback(async () => {
+    await loadWorkspace(user);
+  }, [loadWorkspace, user]);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const {error} = await supabase.auth.signInWithPassword({email, password});
+    return error ? {error: error.message} : {};
+  }, []);
+
+  const signUp = useCallback(async (email: string, password: string, fullName: string) => {
+    const {data, error} = await supabase.auth.signUp({email, password});
+    if (error) return {error: error.message};
+    if (data.user) {
+      const {error: profileError} = await supabase.from("profiles").upsert({
+        id: data.user.id,
+        full_name: fullName.trim() || email.split("@")[0],
+      });
+      if (profileError) return {error: profileError.message};
+    }
+    return {};
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut();
+  }, []);
+
+  const createBusiness = useCallback(async (name: string) => {
+    if (!user) return {error: "Please sign in first."};
+    const businessName = name.trim() || "GameHub Manager";
+    const {data, error} = await supabase.rpc("create_business_for_current_user", {
+      business_name: businessName,
+    });
+    if (error) return {error: error.message};
+    const newBusinessId = typeof data === "string" ? data : data?.id;
+    if (newBusinessId) {
+      const {data: existing} = await supabase.from("app_settings")
+        .select("id").eq("business_id", newBusinessId).limit(1);
+      if (!existing?.length) {
+        await supabase.from("app_settings").insert({
+          business_id: newBusinessId,
+          cafe_name: businessName,
+          address: "Kakkanad, Kochi, Kerala",
+        });
+      }
+    }
+    await loadWorkspace(user);
+    return {};
+  }, [user, loadWorkspace]);
+
+  const setSettings = useCallback(async (s: AppSettings) => {
+    setSettingsState(s);
+    if (!businessId) return;
+    const values = {
+      cafe_name: s.cafeName,
+      pc_hourly_rate: s.pcHourlyRate,
+      ps5_hourly_rate: s.ps5HourlyRate,
+      ps5_multiplayer_rate: s.ps5MultiplayerRate,
+      currency: s.currency,
+      currency_code: s.currency,
+      tax_pct: s.taxPct,
+      membership_discount_pct: s.membershipDiscountPct,
+      opening_time: s.openingTime,
+      closing_time: s.closingTime,
+      phone: s.phone,
+      address: s.address,
+      updated_at: nowIso(),
+    };
+    const {data: existing} = await supabase.from("app_settings")
+      .select("id").eq("business_id", businessId).limit(1);
+    if (existing?.[0]) {
+      await supabase.from("app_settings").update(values)
+        .eq("id", existing[0].id);
+    } else {
+      await supabase.from("app_settings").insert({...values, business_id: businessId});
+    }
+  }, [businessId]);
+
+  const startSession = useCallback(async (stationId: string, customerName: string) => {
+    if (!businessId) return;
+    const station = stations.find((s) => s.id === stationId);
+    if (!station || station.status !== "available") return;
+    const startTime = nowIso();
+    const {data: inserted, error} = await supabase.from("sessions").insert({
+      business_id: businessId,
+      station_id: stationId,
+      station_name: station.name,
+      station_type: station.type,
+      customer_name: customerName.trim() || "Guest",
+      start_time: startTime,
+      started_at: startTime,
+      minutes_used: 0,
+      rate_per_hour: station.hourlyRate,
+      add_ons: [],
+      session_status: "running",
+      status: "active",
+    }).select("id").single();
+    if (error || !inserted) {
+      console.error("Could not start session:", error?.message);
+      return;
+    }
+    await supabase.from("stations").update({
+      status: "occupied",
+      active_session_id: String(inserted.id),
+    }).eq("id", stationId).eq("business_id", businessId);
+    await loadWorkspace(user);
+  }, [businessId, stations, loadWorkspace, user]);
+
+  const pauseSession = useCallback(async (sessionId: string) => {
+    if (!businessId) return;
+    const session = sessions.find((s) => s.id === sessionId);
+    const {error} = await supabase.from("sessions").update({
+      status: "paused",
+      session_status: "paused",
+    }).eq("id", sessionId).eq("business_id", businessId);
+    if (error) { console.error("Pause failed:", error.message); return; }
+    if (session) {
+      await supabase.from("stations").update({status: "paused"})
+        .eq("id", session.stationId).eq("business_id", businessId);
+    }
+    await loadWorkspace(user);
+  }, [businessId, sessions, loadWorkspace, user]);
+
+  const resumeSession = useCallback(async (sessionId: string) => {
+    if (!businessId) return;
+    const session = sessions.find((s) => s.id === sessionId);
+    const {error} = await supabase.from("sessions").update({
+      status: "active",
+      session_status: "running",
+    }).eq("id", sessionId).eq("business_id", businessId);
+    if (error) { console.error("Resume failed:", error.message); return; }
+    if (session) {
+      await supabase.from("stations").update({status: "occupied"})
+        .eq("id", session.stationId).eq("business_id", businessId);
+    }
+    await loadWorkspace(user);
+  }, [businessId, sessions, loadWorkspace, user]);
 
   const endSession = useCallback((sessionId: string): Transaction | undefined => {
-    let ended: Session | undefined;
-    setSessions((prev) => {
-      ended = prev.find((s) => s.id === sessionId);
-      return prev.filter((s) => s.id !== sessionId);
-    });
+    const ended = sessions.find(s => s.id === sessionId);
     if (!ended) return undefined;
-    const minutes = ended.minutesUsed || 1;
-    const base = (ended.ratePerHour / 60) * minutes;
-    const addOnTotal = (ended.addOns || []).reduce((sum, a) => sum + a.amount, 0);
-    const amount = Math.round(base + addOnTotal);
-    setStations((prev) =>
-      prev.map((s) =>
-        s.id === ended!.stationId ? { ...s, status: 'available', sessionId: undefined } : s,
-      ),
-    );
+    const minutes = Math.max(1, ended.minutesUsed);
+    const amount = Math.round((ended.ratePerHour / 60) * minutes +
+      (ended.addOns || []).reduce((sum, a) => sum + a.amount, 0));
     const tx: Transaction = {
-      id: uid('t'),
-      time: nowIso(),
-      customerName: ended.customerName,
-      stationName: ended.stationName,
-      type: 'session',
-      amount,
-      method: 'cash',
-      status: 'paid',
+      id: sessionId, time: nowIso(), customerName: ended.customerName,
+      stationName: ended.stationName, type: "session", amount,
+      method: "cash", status: "paid",
     };
-    setTransactions((prev) => [tx, ...prev]);
-    setCustomers((prev) =>
-      prev.map((c) =>
-        c.name === ended!.customerName
-          ? { ...c, visits: c.visits + 1, totalSpent: c.totalSpent + amount, lastVisit: nowIso() }
-          : c,
-      ),
-    );
+    setSessions(prev => prev.filter(s => s.id !== sessionId));
+    setStations(prev => prev.map(s => s.id === ended.stationId
+      ? {...s, status: "available", sessionId: undefined} : s));
+    setTransactions(prev => [tx, ...prev]);
+    setCustomers(prev => prev.map(c => c.name === ended.customerName
+      ? {...c, visits: c.visits + 1, totalSpent: c.totalSpent + amount, lastVisit: nowIso()} : c));
+
+    if (businessId) {
+      void (async () => {
+        const {error} = await supabase.from("sessions").update({
+          status: "completed", session_status: "ended",
+          minutes_used: minutes, calculated_amount: amount,
+          ended_at: nowIso(),
+        }).eq("id", sessionId).eq("business_id", businessId);
+        if (error) console.error("End session failed:", error.message);
+        await supabase.from("stations").update({
+          status: "available", active_session_id: null,
+        }).eq("id", ended.stationId).eq("business_id", businessId);
+        await supabase.from("transactions").insert({
+          business_id: businessId, session_id: sessionId,
+          subtotal: amount, discount_amount: 0, total_amount: amount,
+          payment_method: "cash", tx_time: tx.time,
+          customer_name: ended.customerName, station_name: ended.stationName,
+          tx_type: "session", amount, tx_status: "paid",
+        });
+        await loadWorkspace(user);
+      })();
+    }
     return tx;
-  }, []);
+  }, [sessions, businessId, loadWorkspace, user]);
 
-  const pauseSession = useCallback((sessionId: string) => {
-    setSessions((prev) => prev.map((s) => (s.id === sessionId ? { ...s, status: 'paused' } : s)));
-  }, []);
+  const setStationStatus = useCallback(async (
+    stationId: string, status: GamingStation["status"]
+  ) => {
+    if (!businessId) return;
+    const dbStatus = status === "active" ? "occupied" :
+      status === "offline" ? "maintenance" : status;
+    const {error} = await supabase.from("stations").update({
+      status: dbStatus,
+      ...(status === "available" ? {active_session_id: null} : {}),
+    }).eq("id", stationId).eq("business_id", businessId);
+    if (error) console.error("Station update failed:", error.message);
+    await loadWorkspace(user);
+  }, [businessId, loadWorkspace, user]);
 
-  const resumeSession = useCallback((sessionId: string) => {
-    setSessions((prev) => prev.map((s) => (s.id === sessionId ? { ...s, status: 'running' } : s)));
-  }, []);
+  const addTransaction = useCallback(async (
+    t: Omit<Transaction, "id" | "time" | "status"> & {status?: Transaction["status"]}
+  ) => {
+    if (!businessId) return;
+    const time = nowIso();
+    const {error} = await supabase.from("transactions").insert({
+      business_id: businessId,
+      subtotal: t.amount,
+      discount_amount: 0,
+      total_amount: t.amount,
+      payment_method: t.method,
+      tx_time: time,
+      customer_name: t.customerName,
+      station_name: t.stationName,
+      tx_type: t.type,
+      amount: t.amount,
+      tx_status: t.status || "paid",
+    });
+    if (error) { console.error("Billing save failed:", error.message); return; }
+    await loadWorkspace(user);
+  }, [businessId, loadWorkspace, user]);
 
-  const setStationStatus = useCallback((stationId: string, status: GamingStation['status']) => {
-    setStations((prev) =>
-      prev.map((s) =>
-        s.id === stationId
-          ? { ...s, status, sessionId: status === 'available' ? undefined : s.sessionId }
-          : s,
-      ),
-    );
-  }, []);
+  const addExpense = useCallback(async (e: Omit<Expense, "id">) => {
+    if (!businessId) return;
+    const {error} = await supabase.from("expenses").insert({
+      business_id: businessId,
+      title: e.description,
+      description: e.description,
+      category: e.category,
+      amount: e.amount,
+      expense_date: e.date,
+    });
+    if (error) { console.error("Expense save failed:", error.message); return; }
+    await loadWorkspace(user);
+  }, [businessId, loadWorkspace, user]);
 
-  const addTransaction = useCallback(
-    (t: Omit<Transaction, 'id' | 'time' | 'status'> & { status?: Transaction['status'] }) => {
-      const tx: Transaction = {
-        ...t,
-        id: uid('t'),
-        time: nowIso(),
-        status: t.status ?? 'paid',
-      };
-      setTransactions((prev) => [tx, ...prev]);
-    },
-    [],
-  );
+  const addInventoryItem = useCallback(async (i: Omit<InventoryItem, "id">) => {
+    if (!businessId) return;
+    const {error} = await supabase.from("inventory_items").insert({
+      business_id: businessId,
+      name: i.name,
+      category: i.category,
+      stock: i.stock,
+      stock_quantity: i.stock,
+      unit_price: i.unitPrice,
+      reorder_level: i.reorderLevel,
+    });
+    if (error) { console.error("Inventory save failed:", error.message); return; }
+    await loadWorkspace(user);
+  }, [businessId, loadWorkspace, user]);
 
-  const addExpense = useCallback((e: Omit<Expense, 'id'>) => {
-    setExpenses((prev) => [{ ...e, id: uid('e') }, ...prev]);
-  }, []);
+  const adjustStock = useCallback(async (id: string, delta: number) => {
+    if (!businessId) return;
+    const item = inventory.find(i => i.id === id);
+    if (!item) return;
+    const stock = Math.max(0, item.stock + delta);
+    const {error} = await supabase.from("inventory_items").update({
+      stock,
+      stock_quantity: stock,
+    }).eq("id", id).eq("business_id", businessId);
+    if (error) { console.error("Stock update failed:", error.message); return; }
+    await loadWorkspace(user);
+  }, [businessId, inventory, loadWorkspace, user]);
 
-  const addInventoryItem = useCallback((i: Omit<InventoryItem, 'id'>) => {
-    setInventory((prev) => [{ ...i, id: uid('i') }, ...prev]);
-  }, []);
+  const addCustomer = useCallback(async (
+    c: Omit<Customer, "id" | "visits" | "totalSpent" | "lastVisit">
+  ) => {
+    if (!businessId) return;
+    const {error} = await supabase.from("customers").insert({
+      business_id: businessId,
+      user_id: user?.id,
+      full_name: c.name,
+      name: c.name,
+      phone: c.phone,
+      email: c.email || null,
+      membership_tier: c.membershipTier,
+      balance: c.balance,
+      visits: 0,
+      total_spent: 0,
+    });
+    if (error) {
+      console.error("Customer save failed:", error.message);
+      return;
+    }
+    await loadWorkspace(user);
+  }, [businessId, loadWorkspace, user]);
 
-  const adjustStock = useCallback((id: string, delta: number) => {
-    setInventory((prev) =>
-      prev.map((it) => (it.id === id ? { ...it, stock: Math.max(0, it.stock + delta) } : it)),
-    );
-  }, []);
+  const addMembership = useCallback(async (m: Omit<Membership, "id">) => {
+    if (!businessId) return;
+    const customer = customers.find(c => c.name === m.customerName);
+    if (!customer) {
+      console.error("Membership failed: customer not found.");
+      return;
+    }
+    const {error} = await supabase.from("memberships").insert({
+      business_id: businessId,
+      customer_id: customer.id,
+      customer_name: m.customerName,
+      plan_name: m.tier,
+      tier: m.tier,
+      discount_percent: m.discountPct,
+      discount_pct: m.discountPct,
+      starts_at: m.startDate,
+      start_date: m.startDate,
+      expires_at: m.endDate,
+      end_date: m.endDate,
+      price: m.price,
+      status: m.status,
+    });
+    if (error) {
+      console.error("Membership save failed:", error.message);
+      return;
+    }
+    await loadWorkspace(user);
+  }, [businessId, customers, loadWorkspace, user]);
 
-  const addCustomer = useCallback((c: Omit<Customer, 'id' | 'visits' | 'totalSpent' | 'lastVisit'>) => {
-    setCustomers((prev) => [
-      { ...c, id: uid('c'), visits: 0, totalSpent: 0, lastVisit: nowIso() },
-      ...prev,
-    ]);
-  }, []);
-
-  const addMembership = useCallback((m: Omit<Membership, 'id'>) => {
-    setMemberships((prev) => [{ ...m, id: uid('m') }, ...prev]);
-  }, []);
+  const value: Store = {
+    user,
+    authLoading,
+    businessId,
+    role,
+    settings,
+    setSettings,
+    stations,
+    sessions,
+    transactions,
+    customers,
+    memberships,
+    inventory,
+    expenses,
+    signIn,
+    signUp,
+    signOut,
+    createBusiness,
+    refreshData,
+    startSession,
+    endSession,
+    pauseSession,
+    resumeSession,
+    setStationStatus,
+    addTransaction,
+    addExpense,
+    addInventoryItem,
+    adjustStock,
+    addCustomer,
+    addMembership,
+  };
 
   return (
-    <StoreContext.Provider
-      value={{
-        settings,
-        setSettings,
-        stations,
-        sessions,
-        transactions,
-        customers,
-        memberships,
-        inventory,
-        expenses,
-        startSession,
-        endSession,
-        pauseSession,
-        resumeSession,
-        setStationStatus,
-        addTransaction,
-        addExpense,
-        addInventoryItem,
-        adjustStock,
-        addCustomer,
-        addMembership,
-      }}
-    >
+    <StoreContext.Provider value={value}>
       {children}
     </StoreContext.Provider>
   );
 }
 
 export function useStore(): Store {
-  const ctx = useContext(StoreContext);
-  if (!ctx) throw new Error('useStore must be used within StoreProvider');
-  return ctx;
+  const context = useContext(StoreContext);
+  if (!context) {
+    throw new Error("useStore must be used inside StoreProvider");
+  }
+  return context;
 }
