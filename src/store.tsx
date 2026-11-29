@@ -532,6 +532,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       tx_status: t.status || "paid",
     });
     if (error) { console.error("Billing save failed:", error.message); return; }
+    posthog.capture("payment_recorded", {payment_method: t.method, transaction_type: t.type, amount: t.amount});
     await loadWorkspace(user);
   }, [businessId, loadWorkspace, user]);
 
@@ -542,7 +543,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       payment_method: method,
     }).eq("id", transactionId).eq("business_id", businessId).eq("tx_status", "pending");
     if (error) { console.error("Pending payment update failed:", error.message); return; }
-    posthog.capture("payment_recorded", {payment_method: t.method, transaction_type: t.type, amount: t.amount});
+    posthog.capture("pending_payment_collected", {payment_method: method});
     await loadWorkspace(user);
   }, [businessId, loadWorkspace, user]);
 
