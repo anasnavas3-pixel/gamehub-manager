@@ -103,4 +103,5 @@ export type PageKey =
   | 'expenses'
   | 'reports'
   | 'settings'
-  | 'profile';
+  | 'profile'
+  | 'devices';
