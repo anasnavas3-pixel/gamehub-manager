@@ -49,8 +49,7 @@ create table if not exists public.device_commands (
   device_id uuid not null,
   session_id uuid,
   command_type text not null check (command_type in (
-    'lock_session', 'unlock_session', 'show_expiry_warning',
-    'graceful_shutdown', 'request_console_shutdown'
+    'lock_session', 'show_expiry_warning'
   )),
   command_status text not null default 'queued' check (command_status in (
     'queued', 'claimed', 'acknowledged', 'completed', 'failed', 'cancelled'
