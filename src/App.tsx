@@ -25,7 +25,7 @@ function AuthScreen() {
   const handleGoogle=async()=>{setBusy(true);setError(null);try{const r=await signInWithGoogle();if(r.error)setError(r.error);}finally{setBusy(false);}};
   const handlePhone=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError(null);setInfo(null);try{
     if(!otpSent){if(!/^[6-9]\d{9}$/.test(phone)){setError('Enter a valid 10-digit Indian mobile number.');return;}
-      const r=await sendPhoneOtp(phone,fullName);if(r.error)setError(r.error);else{setOtpSent(true);setInfo('SMS code sent. Enter the 6-digit code.');}
+      const r=await sendPhoneOtp(phone,fullName);if(r.error)setError(r.error);else{setOtpSent(true);setInfo('WhatsApp code sent. Enter the 6-digit code from WhatsApp.');}
     }else{const r=await verifyPhoneOtp(phone,otp);if(r.error)setError(r.error);}
   }finally{setBusy(false);}};
   return <div className="flex min-h-screen items-center justify-center bg-ink-950 bg-grid-dark px-4 py-8">
@@ -37,9 +37,9 @@ function AuthScreen() {
       <form onSubmit={handlePhone} className="space-y-3">
         {!otpSent&&<div><label className="mb-1 block text-xs text-slate-300">Full name</label><input value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Your name" className="w-full rounded-lg border border-white/10 bg-ink-950 p-3 text-sm text-white"/></div>}
         <div><label className="mb-1 block text-xs text-slate-300">Mobile number</label><div className="flex gap-2"><span className="rounded-lg border border-white/10 bg-ink-950 p-3 text-sm text-slate-300">+91</span><input required disabled={otpSent} inputMode="numeric" maxLength={10} value={phone} onChange={e=>setPhone(e.target.value.replace(/\D/g,'').slice(0,10))} placeholder="10-digit number" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-ink-950 p-3 text-sm text-white"/></div></div>
-        {otpSent&&<div><label className="mb-1 block text-xs text-slate-300">SMS verification code</label><input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,'').slice(0,6))} placeholder="6-digit code" className="w-full rounded-lg border border-white/10 bg-ink-950 p-3 text-sm tracking-widest text-white"/></div>}
+        {otpSent&&<div><label className="mb-1 block text-xs text-slate-300">WhatsApp verification code</label><input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,'').slice(0,6))} placeholder="6-digit code" className="w-full rounded-lg border border-white/10 bg-ink-950 p-3 text-sm tracking-widest text-white"/></div>}
         {error&&<p className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-300">{error}</p>}{info&&<p className="rounded-lg bg-neon-500/10 p-3 text-xs text-neon-300">{info}</p>}
-        <button disabled={busy} type="submit" className="btn-primary flex w-full items-center justify-center gap-2 py-3 text-sm disabled:opacity-60">{busy&&<Loader2 className="h-4 w-4 animate-spin"/>}{otpSent?'Verify and sign in':'Send SMS code'}</button>
+        <button disabled={busy} type="submit" className="btn-primary flex w-full items-center justify-center gap-2 py-3 text-sm disabled:opacity-60">{busy&&<Loader2 className="h-4 w-4 animate-spin"/>}{otpSent?'Verify and sign in':'Send WhatsApp code'}</button>
         {otpSent&&<button type="button" onClick={()=>{setOtpSent(false);setOtp('');setInfo(null);setError(null);}} className="w-full text-xs text-slate-400">Change number</button>}
       </form><p className="mt-5 text-center text-[11px] text-slate-500">Managers and staff need a valid, single-use store invitation code.</p>
     </div></div>;
