@@ -32,7 +32,7 @@ function randomToken(bytes = 32): string {
 
 function randomPairCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const data = crypto.getRandomValues(new Uint8Array(8));
+  const data = crypto.getRandomValues(new Uint8Array(12));
   return [...data].map((v) => alphabet[v % alphabet.length]).join("");
 }
 
@@ -140,7 +140,7 @@ Deno.serve(async (req: Request) => {
     if (action === "pair") {
       const code = String(body.pairing_code ?? "").trim().toUpperCase();
       const agentToken = String(body.agent_token ?? "");
-      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code) || agentToken.length < 32) {
+      if (!/^[A-HJ-NP-Z2-9]{12}$/.test(code) || agentToken.length < 32) {
         return json({ error: "Invalid pairing details." }, 400);
       }
       const { data: pairing } = await admin.from("device_pairing_codes")
