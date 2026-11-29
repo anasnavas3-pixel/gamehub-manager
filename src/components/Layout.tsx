@@ -24,6 +24,7 @@ const pageTitles: Record<PageKey, string> = {
   settings: 'Settings',
   profile: 'My Profile',
   devices: 'Device Control',
+  team: 'Team Access',
 };
 
 export default function Layout({ current, onNavigate, children }: LayoutProps) {
@@ -42,7 +43,7 @@ export default function Layout({ current, onNavigate, children }: LayoutProps) {
   const manageItems = navItems.filter((n) =>
     n.group === 'manage' &&
     (role !== 'staff' || n.key === 'profile') &&
-    (n.key !== 'settings' || role === 'owner')
+    (n.key !== 'settings' || role === 'owner') && (n.key !== 'team' || role === 'owner' || role === 'manager')
   );
 
   const NavList = ({ items }: { items: typeof navItems }) => (
