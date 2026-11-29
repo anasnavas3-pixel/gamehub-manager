@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { BarChart3, TrendingUp, TrendingDown, Monitor, Gamepad2, Coffee, Download } from 'lucide-react';
 import { useStore } from '@/store';
 import { Card, Badge } from '@/components/StatCard';
@@ -70,7 +69,7 @@ export default function Reports() {
         <Card title="Revenue — Last 7 Days" className="lg:col-span-2" action={<Badge tone="neon">{formatINR(weeklyTotal)}</Badge>}>
           <div className="flex h-[200px] items-end gap-3">
             {weeklyTotals.map((w) => {
-              const max = Math.max(...weeklyTotals.map((x) => x.value));
+              const max = Math.max(1, ...weeklyTotals.map((x) => x.value));
               const pct = (w.value / max) * 100;
               return (
                 <div key={w.label} className="group flex flex-1 flex-col items-center justify-end gap-2">
