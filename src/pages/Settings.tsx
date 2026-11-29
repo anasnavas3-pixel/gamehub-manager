@@ -9,16 +9,38 @@ export default function Settings() {
   const { settings, setSettings } = useStore();
   const [form, setForm] = useState<AppSettings>(settings);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const update = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
     setSaved(false);
   };
 
-  const save = () => {
-    setSettings(form);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const save = async () => {
+    if (saving) return;
+    if (!form.cafeName.trim()) {
+      setSaveError('Please enter a business name.');
+      return;
+    }
+    const numericValues = [form.pcHourlyRate, form.ps5HourlyRate, form.ps5MultiplayerRate, form.taxPct, form.membershipDiscountPct];
+    if (numericValues.some((value) => !Number.isFinite(value) || value < 0) || form.taxPct > 100 || form.membershipDiscountPct > 100) {
+      setSaveError('Rates must be non-negative, and tax and membership discounts must be between 0 and 100.');
+      return;
+    }
+    setSaving(true);
+    setSaveError('');
+    setSaved(false);
+    try {
+      await setSettings({ ...form, cafeName: form.cafeName.trim() });
+      setSaved(true);
+      window.setTimeout(() => setSaved(false), 2500);
+    } catch (error) {
+      console.error('Settings save failed:', error);
+      setSaveError('Could not save settings. Please check your connection and try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
