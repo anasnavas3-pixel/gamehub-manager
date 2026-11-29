@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   IndianRupee,
   CalendarRange,
@@ -13,11 +13,17 @@ import StatCard, { Card, Badge } from '@/components/StatCard';
 import BarChart from '@/components/BarChart';
 import { useStore } from '@/store';
 import { monthlyRevenueTrend } from '@/data';
-import { formatINR, formatINRExact, formatDuration, formatTime, relativeTime } from '@/utils/format';
+import { formatINR, formatINRExact, formatDuration, formatTime, relativeTime, getSessionMinutes } from '@/utils/format';
 import type { PageKey } from '@/types';
 
 export default function Dashboard({ onNavigate }: { onNavigate: (p: PageKey) => void }) {
   const { sessions, transactions, stations, customers, memberships } = useStore();
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const todayRevenue = useMemo(
     () =>
@@ -137,7 +143,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (p: PageKey) => 
                   </div>
                   {s.status === 'active' && session ? (
                     <span className="text-xs font-medium text-neon-300">
-                      {formatDuration(session.minutesUsed)}
+                      {formatDuration(getSessionMinutes(session.startTime, session.minutesUsed, session.status === 'running', now))}
                     </span>
                   ) : (
                     <Badge tone={tone as 'neon' | 'sky' | 'amber' | 'rose'}>{s.status}</Badge>
@@ -204,7 +210,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (p: PageKey) => 
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-medium text-white">{s.customerName}</p>
                   <span className="flex items-center gap-1 text-xs text-neon-300">
-                    <Clock className="h-3 w-3" /> {formatDuration(s.minutesUsed)}
+                    <Clock className="h-3 w-3" /> {formatDuration(getSessionMinutes(s.startTime, s.minutesUsed, s.status === 'running', now))}
                   </span>
                 </div>
                 <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
@@ -216,7 +222,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (p: PageKey) => 
                     <span className="h-1.5 w-1.5 animate-pulseGlow rounded-full bg-neon-400" /> Live
                   </Badge>
                   <span className="text-sm font-semibold text-white">
-                    {formatINRExact((s.ratePerHour / 60) * s.minutesUsed)}
+                    {formatINRExact((s.ratePerHour / 60) * getSessionMinutes(s.startTime, s.minutesUsed, s.status === 'running', now))}
                   </span>
                 </div>
               </div>
