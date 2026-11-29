@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped until generated database types are added. */
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from "react";
+import posthog from "posthog-js";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import type { AppSettings, Customer, Expense, InventoryItem, Membership, Session, Transaction, GamingStation } from "@/types";
@@ -64,9 +65,14 @@ export function StoreProvider({children}: {children: ReactNode}) {
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const identifiedUserId = useRef<string | null>(null);
 
   const loadWorkspace = useCallback(async (currentUser: User | null) => {
     if (!currentUser) {
+      if (identifiedUserId.current) {
+        posthog.reset();
+        identifiedUserId.current = null;
+      }
       setBusinessId(null); setRole(null);
       setStations([]); setSessions([]); setTransactions([]); setCustomers([]);
       setMemberships([]); setInventory([]); setExpenses([]);
@@ -204,6 +210,13 @@ export function StoreProvider({children}: {children: ReactNode}) {
       // the "Loading session..." screen after a successful OAuth login.
       setUser(currentUser);
       setAuthLoading(false);
+      if (currentUser && identifiedUserId.current !== currentUser.id) {
+        posthog.identify(currentUser.id);
+        identifiedUserId.current = currentUser.id;
+      } else if (!currentUser && identifiedUserId.current) {
+        posthog.reset();
+        identifiedUserId.current = null;
+      }
 
       void loadWorkspace(currentUser).catch((error) => {
         console.error('Workspace loading failed:', error);
@@ -240,6 +253,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const {error} = await supabase.auth.signInWithPassword({email, password});
+    if (!error) posthog.capture("user_signed_in", {method: "password"});
     return error ? {error: error.message} : {};
   }, []);
 
@@ -262,12 +276,14 @@ export function StoreProvider({children}: {children: ReactNode}) {
       }
     });
     if (error) return {error: error.message};
+    posthog.capture("user_signed_up", {method: "password"});
     // Profile creation is deferred until an authenticated session exists.
     // Email-confirmation sign-ups may return a user without a session.
     return {};
   }, []);
 
   const signOut = useCallback(async () => {
+    posthog.capture("user_signed_out");
     await supabase.auth.signOut();
   }, []);
 
@@ -353,6 +369,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       status: "occupied",
       active_session_id: String(inserted.id),
     }).eq("id", stationId).eq("business_id", businessId);
+    posthog.capture("session_started", {station_type: station.type, booked_minutes: bookedMinutes > 0 ? bookedMinutes : null});
     await loadWorkspace(user);
   }, [businessId, stations, loadWorkspace, user]);
 
@@ -474,6 +491,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       status: savedTransaction.tx_status === "pending" ? "pending" : "paid",
     };
 
+    posthog.capture("session_ended", {station_type: ended.stationType, duration_minutes: minutes, amount: Number(savedTransaction.amount ?? amount)});
     setSessions((previous) => previous.filter((session) => session.id !== sessionId));
     setStations((previous) => previous.map((station) => station.id === ended.stationId
       ? { ...station, status: "available", sessionId: undefined } : station));
@@ -524,6 +542,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       payment_method: method,
     }).eq("id", transactionId).eq("business_id", businessId).eq("tx_status", "pending");
     if (error) { console.error("Pending payment update failed:", error.message); return; }
+    posthog.capture("payment_recorded", {payment_method: t.method, transaction_type: t.type, amount: t.amount});
     await loadWorkspace(user);
   }, [businessId, loadWorkspace, user]);
 
@@ -591,6 +610,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       console.error("Customer save failed:", error.message);
       return;
     }
+    posthog.capture("customer_created");
     await loadWorkspace(user);
   }, [businessId, loadWorkspace, user]);
 
