@@ -68,6 +68,33 @@ create table if not exists public.device_commands (
     foreign key (session_id, business_id)
     references public.sessions(id, business_id)
 );
+
+-- Pairing challenges and agent credentials are server-only. No Data API access.
+create table if not exists public.device_pairing_codes (
+  id uuid primary key default gen_random_uuid(),
+  device_id uuid not null references public.gaming_devices(id) on delete cascade,
+  code_hash text not null unique,
+  created_by uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '5 minutes'),
+  consumed_at timestamptz
+);
+create index if not exists device_pairing_codes_device_idx
+  on public.device_pairing_codes(device_id, expires_at);
+
+create table if not exists public.device_agent_credentials (
+  device_id uuid primary key references public.gaming_devices(id) on delete cascade,
+  token_hash text not null unique,
+  token_last4 text not null,
+  created_at timestamptz not null default now(),
+  revoked_at timestamptz
+);
+
+alter table public.device_pairing_codes enable row level security;
+alter table public.device_agent_credentials enable row level security;
+revoke all on public.device_pairing_codes from anon, authenticated;
+revoke all on public.device_agent_credentials from anon, authenticated;
+
 create index if not exists device_commands_pending_idx
   on public.device_commands(device_id, requested_at)
   where command_status in ('queued', 'claimed');
