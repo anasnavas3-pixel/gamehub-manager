@@ -216,7 +216,7 @@ export default function GamingPage({ type }: { type: StationType }) {
 
       {filtered.length === 0 && (
         <Card>
-          <EmptyState icon={Icon} message={`No ${type === 'pc' ? 'PC' : 'PS5'} stations configured.`} />
+          <EmptyState icon={Icon} message={`No ${type === 'pc' ? 'PC' : type === 'ps5' ? 'PS5' : 'Xbox'} stations configured.`} />
         </Card>
       )}
 
