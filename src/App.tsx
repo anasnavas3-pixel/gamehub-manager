@@ -12,6 +12,7 @@ import Reports from '@/pages/Reports';
 import Settings from '@/pages/Settings';
 import Profile from '@/pages/Profile';
 import DeviceControl from '@/pages/DeviceControl';
+import TeamAccess from '@/pages/TeamAccess';
 import { StoreProvider, useStore } from '@/store';
 import type { PageKey } from '@/types';
 
@@ -63,7 +64,7 @@ function AppContent() {
   if(!user)return <AuthScreen/>;if(!businessId)return <BusinessSetupScreen/>;
   const staffPages:PageKey[]=['dashboard','pc','ps5','xbox','billing','profile'];
   const safePage=role==='staff'&&!staffPages.includes(page)?'dashboard':page==='settings'&&role!=='owner'?'dashboard':page==='devices'&&role==='staff'?'dashboard':page;
-  const render=()=>{switch(safePage){case'dashboard':return <Dashboard onNavigate={setPage}/>;case'pc':return <GamingPage type="pc"/>;case'ps5':return <GamingPage type="ps5"/>;case'xbox':return <GamingPage type="xbox"/>;case'billing':return <Billing/>;case'customers':return <Customers/>;case'memberships':return <Memberships/>;case'inventory':return <Inventory/>;case'expenses':return <Expenses/>;case'reports':return <Reports/>;case'settings':return <Settings/>;case'profile':return <Profile/>;case'devices':return <DeviceControl/>;default:return <Dashboard onNavigate={setPage}/>;}};
+  const render=()=>{switch(safePage){case'dashboard':return <Dashboard onNavigate={setPage}/>;case'pc':return <GamingPage type="pc"/>;case'ps5':return <GamingPage type="ps5"/>;case'xbox':return <GamingPage type="xbox"/>;case'billing':return <Billing/>;case'customers':return <Customers/>;case'memberships':return <Memberships/>;case'inventory':return <Inventory/>;case'expenses':return <Expenses/>;case'reports':return <Reports/>;case'settings':return <Settings/>;case'profile':return <Profile/>;case'devices':return <DeviceControl/>;case'team':return <TeamAccess/>;default:return <Dashboard onNavigate={setPage}/>;}};
   return <Layout current={safePage} onNavigate={setPage}>{render()}</Layout>;
 }
 export default function App(){return <StoreProvider><AppContent/></StoreProvider>;}
