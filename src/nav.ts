@@ -13,6 +13,7 @@ import {
   Settings,
   UserCircle,
   MonitorCog,
+  Users2,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -37,4 +38,5 @@ export const navItems: NavItem[] = [
   { key: 'settings', label: 'Settings', icon: Settings, group: 'manage' },
   { key: 'profile', label: 'My Profile', icon: UserCircle, group: 'manage' },
   { key: 'devices', label: 'Device Control', icon: MonitorCog, group: 'manage' },
+  { key: 'team', label: 'Team Access', icon: Users2, group: 'manage' },
 ];
