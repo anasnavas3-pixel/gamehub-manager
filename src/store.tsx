@@ -33,6 +33,7 @@ interface Store {
   sendPhoneOtp: (phone: string, fullName: string) => Promise<{error?: string}>;
   verifyPhoneOtp: (phone: string, token: string) => Promise<{error?: string}>;
   redeemStoreInvite: (code: string) => Promise<{error?: string}>;
+  createStoreInvite: (inviteRole: "manager" | "staff") => Promise<{code?: string; error?: string}>;
   signOut: () => Promise<void>;
   createBusiness: (name: string) => Promise<{error?: string}>;
   refreshData: () => Promise<void>;
@@ -283,6 +284,17 @@ export function StoreProvider({children}: {children: ReactNode}) {
     await loadWorkspace(user);
     return {};
   }, [user, loadWorkspace]);
+
+  const createStoreInvite = useCallback(async (inviteRole: "manager" | "staff") => {
+    if (!businessId) return {error: "No store is connected."};
+    const {data, error} = await supabase.rpc("create_store_invite", {
+      target_business_id: businessId,
+      invite_role: inviteRole,
+      ttl_hours: 72,
+    });
+    if (error) return {error: error.message};
+    return {code: String(data)};
+  }, [businessId]);
 
   const signOut = useCallback(async () => {
     posthog.capture("user_signed_out");
@@ -664,6 +676,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
     sendPhoneOtp,
     verifyPhoneOtp,
     redeemStoreInvite,
+    createStoreInvite,
     signOut,
     createBusiness,
     refreshData,
