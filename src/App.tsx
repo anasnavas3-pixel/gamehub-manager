@@ -240,7 +240,7 @@ function BusinessSetupScreen() {
 }
 
 function AppContent() {
-  const { user, authLoading, businessId } = useStore();
+  const { user, authLoading, businessId, role } = useStore();
   const [page, setPage] = useState<PageKey>('dashboard');
 
   if (authLoading) {
@@ -262,8 +262,10 @@ function AppContent() {
     return <BusinessSetupScreen />;
   }
 
+  const safePage = page === 'settings' && role !== 'owner' ? 'dashboard' : page;
+
   const render = () => {
-    switch (page) {
+    switch (safePage) {
       case 'dashboard':
         return <Dashboard onNavigate={setPage} />;
       case 'pc':
@@ -292,7 +294,7 @@ function AppContent() {
   };
 
   return (
-    <Layout current={page} onNavigate={setPage}>
+    <Layout current={safePage} onNavigate={setPage}>
       {render()}
     </Layout>
   );

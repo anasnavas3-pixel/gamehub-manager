@@ -26,7 +26,7 @@ const pageTitles: Record<PageKey, string> = {
 
 export default function Layout({ current, onNavigate, children }: LayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { settings, sessions, user, signOut } = useStore();
+  const { settings, sessions, user, signOut, role } = useStore();
   const activeCount = sessions.filter((s) => s.status === 'running').length;
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export default function Layout({ current, onNavigate, children }: LayoutProps) {
   }, [current]);
 
   const mainItems = navItems.filter((n) => n.group === 'main');
-  const manageItems = navItems.filter((n) => n.group === 'manage');
+  const manageItems = navItems.filter((n) => n.group === 'manage' && (n.key !== 'settings' || role === 'owner'));
 
   const NavList = ({ items }: { items: typeof navItems }) => (
     <nav className="space-y-1">
