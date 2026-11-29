@@ -35,7 +35,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (p: PageKey) => 
           const n = new Date();
           return d.getMonth() === n.getMonth() && d.getFullYear() === n.getFullYear() && t.status === 'paid';
         })
-        .reduce((sum, t) => sum + t.amount, 0) + 48200, // include settled earlier-month txns
+        .reduce((sum, t) => sum + t.amount, 0),
     [transactions],
   );
 
