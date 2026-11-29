@@ -272,6 +272,8 @@ function AppContent() {
         return <GamingPage type="pc" />;
       case 'ps5':
         return <GamingPage type="ps5" />;
+      case 'xbox':
+        return <GamingPage type="xbox" />;
       case 'billing':
         return <Billing />;
       case 'customers':
