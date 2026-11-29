@@ -148,6 +148,11 @@ export default function GamingPage({ type }: { type: StationType }) {
                     </span>
                     <span>From {formatTime(session.startTime)}</span>
                   </div>
+                  {remainingMinutes === 0 && session.stationType !== 'pc' && (
+                    <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-2 text-xs text-amber-200">
+                      Time expired. Manager must end the session and safely shut down this console.
+                    </div>
+                  )}
                   {remainingMinutes !== null && (
                     <div className="mt-2 flex items-center justify-between text-xs">
                       <span className="text-slate-500">Time remaining</span>
