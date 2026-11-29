@@ -11,6 +11,7 @@ import Expenses from '@/pages/Expenses';
 import Reports from '@/pages/Reports';
 import Settings from '@/pages/Settings';
 import Profile from '@/pages/Profile';
+import DeviceControl from '@/pages/DeviceControl';
 import { StoreProvider, useStore } from '@/store';
 import type { PageKey } from '@/types';
 
@@ -290,6 +291,8 @@ function AppContent() {
         return <Settings />;
       case 'profile':
         return <Profile />;
+      case 'devices':
+        return <DeviceControl />;
       default:
         return <Dashboard onNavigate={setPage} />;
     }
