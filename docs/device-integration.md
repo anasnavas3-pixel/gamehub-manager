@@ -1,50 +1,56 @@
 # GameHub device integration (Wi-Fi-only)
 
-## Supported devices and safe control policy
+## Supported device behavior
 
-| Device | First release | Expiry behavior |
+| Device | Integration | Expiry behavior |
 | --- | --- | --- |
-| Windows gaming PC | Paired Windows agent | Lock the customer session at expiry; never cut mains power |
-| PlayStation 5 | Timer and status tracking | Notify the manager; manager confirms console shutdown |
-| Xbox Series X/S | Timer and status tracking | Notify the manager; manager confirms console shutdown |
+| Windows gaming PC | Paired Windows agent over outbound HTTPS | Agent caches the latest deadline and locks the Windows workstation at expiry; no power cut |
+| PlayStation 5 | GameHub timer only | Manager confirms expiry and safely shuts down using the console UI |
+| Xbox Series X/S | GameHub timer only | Manager confirms expiry and safely shuts down using the console UI |
 
-Console support remains manual until a supported, officially documented control interface is verified. GameHub must not use undocumented console protocols or smart plugs to interrupt a running console.
+Console remote power control is not enabled. No undocumented console protocol, hard power cut, relay, or smart plug is used.
 
 ## Network topology
 
-- All devices join the café Wi-Fi network.
-- Each Windows PC agent makes outbound HTTPS/WSS connections only; no inbound router port-forwarding is required.
-- Use a dedicated staff/device Wi-Fi network or VLAN where the router supports it. Do not expose device-control endpoints to guest Wi-Fi.
-- Give each gaming device a DHCP reservation so its identity and diagnostics remain stable.
-- The cloud app stores sessions and command intent. The local Windows agent enforces PC lock locally when its signed session lease expires, even during a temporary internet outage.
+- All devices use the café Wi-Fi.
+- Each Windows agent makes outbound HTTPS requests only; no inbound router port-forwarding is required.
+- Prefer a dedicated staff/device Wi-Fi network or VLAN. Do not expose device-control services to guest Wi-Fi.
+- The Windows agent needs internet access to receive commands. It caches the latest known expiry locally so a temporary internet outage does not extend an already-started session.
+- If the manager extends a session while the PC is offline, the PC may still lock at the previous cached deadline. This is intentionally fail-safe; reconnect the agent and start/refresh the session before the old deadline.
 
-## Pairing and authentication requirements
+## Pairing and authentication
 
-1. An owner or manager registers a station in GameHub.
-2. The server creates a short-lived, one-time pairing challenge.
-3. The Windows agent exchanges that challenge with a server-side Edge Function.
-4. The server stores only a hash of the agent credential. The agent stores its credential in Windows Credential Manager.
-5. Every agent request is scoped to one device and business. Commands are validated, expire quickly, and are idempotent.
-6. Revoke a device credential from GameHub if a PC is replaced or compromised.
+1. An owner or manager selects a PC station in GameHub and requests a pairing code.
+2. The server creates a random, single-use code valid for five minutes.
+3. The Windows agent generates its own high-entropy credential and exchanges it for the one-time code.
+4. Only a SHA-256 hash of the agent credential is stored in the server-only `device_agent_credentials` table.
+5. Every subsequent agent request is scoped to that device. Re-pairing rotates its credential.
+6. Pairing codes and agent credentials are never exposed through normal table reads.
 
-Never embed a Supabase service-role or secret key in a browser bundle, PowerShell script, Windows agent, or gaming device.
+The Edge Function validates staff JWTs for pairing creation. Device requests use a separate random bearer credential. Never embed a Supabase service-role/secret key in a browser bundle, agent, or gaming PC.
 
-## Session expiry rules
+## Session expiry
 
-- A booked session stores booked duration, expiry timestamp, and expiry action.
-- The PC agent receives a time-limited signed lease and enforces the deadline locally.
-- At five minutes and one minute remaining, the agent displays warnings.
-- At expiry, automatic PC mode locks the customer session and leaves Windows running. A manager can extend time or unlock after payment.
-- PS5 and Xbox stay in manager-confirmation mode. No hard power-off, relay cut, or smart-plug cut is allowed.
-- Manual manager/owner end remains available and must use the existing billing/session-end workflow.
+- A new timed session stores `booked_minutes`, `expires_at`, and `expiry_action`.
+- The Windows agent polls every five seconds and caches the most recent expiry locally.
+- At five minutes and one minute remaining, the current early agent logs warnings; a visible customer-facing countdown overlay is not implemented yet.
+- At expiry, the agent locks the Windows workstation and the server finalizes the session with a **pending** transaction for manager checkout. It does not mark payment as collected.
+- A manager can add 15 minutes before expiry. The agent receives the revised deadline on its next heartbeat.
+- Pausing clears the expiry deadline; resuming calculates a new deadline from the remaining purchased minutes.
+- A manager can also queue a manual lock request from Device Control. Windows intentionally requires an authorized local sign-in to unlock a locked workstation; GameHub does not bypass Windows security.
+- PS5 and Xbox sessions use the same timer fields but remain manager-confirmation only. Their expiry is visible in the station screen; GameHub does not send a shutdown command to the console.
 
-## Delivery stages
+## Windows agent
 
-1. Database and station model foundation (this change).
-2. Device registry and owner/manager UI.
-3. Server-side one-time pairing and device-scoped Edge Functions.
-4. Windows agent, local lease enforcement, warning overlay and lock/unlock commands.
-5. Console status/expiry notifications and tested manager-confirmation flow.
-6. Hardware lab tests, offline/reconnect tests, security review and production rollout.
+The early agent is in `agents/windows`. It must run in the interactive Windows customer account, not as a Windows service. See `agents/windows/README.md` for build and pairing steps.
 
-The database foundation does not itself control physical devices. Real control starts only after the server-side pairing service and Windows agent have been installed and tested on a dedicated test PC.
+For production use, create a dedicated standard Windows account, restrict local access, and consider Windows Assigned Access / kiosk configuration. The first agent uses Windows workstation locking; it is not a game launcher, anti-cheat integration, or a hardened kiosk shell.
+
+## Delivery status
+
+1. Database schema and command queue: prepared in the Supabase migration.
+2. Device Control page and one-time pairing flow: implemented in the feature branch.
+3. Edge Function: source implemented; deploy only after the migration is applied.
+4. Windows agent: source implemented; it still needs a Windows build and a real test PC.
+5. Console control: manual confirmation only.
+6. Production rollout: pending migration review, deployment, and physical device testing.
