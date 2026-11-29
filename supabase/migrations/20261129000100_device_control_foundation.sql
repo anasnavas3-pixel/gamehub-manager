@@ -34,6 +34,7 @@ create table if not exists public.gaming_devices (
   constraint gaming_devices_automatic_pc_only
     check (device_family = 'pc' or control_mode = 'manual'),
   constraint gaming_devices_id_business_id_key unique (id, business_id),
+  constraint gaming_devices_station_id_key unique (station_id),
   constraint gaming_devices_station_business_fk
     foreign key (station_id, business_id)
     references public.stations(id, business_id) on delete cascade
