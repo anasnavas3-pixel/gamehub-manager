@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '@/store';
 import { Card, Badge, EmptyState } from '@/components/StatCard';
-import { formatINRExact, formatDuration, formatTime } from '@/utils/format';
+import { formatINRExact, formatDuration, formatTime, getSessionMinutes } from '@/utils/format';
 import type { StationType } from '@/types';
 
 export default function GamingPage({ type }: { type: StationType }) {
@@ -44,7 +44,7 @@ export default function GamingPage({ type }: { type: StationType }) {
   const liveMinutes = (sessionId: string) => {
     const s = sessions.find((se) => se.id === sessionId);
     if (!s) return 0;
-    return Math.max(s.minutesUsed, Math.floor((now - new Date(s.startTime).getTime()) / 60_000));
+    return getSessionMinutes(s.startTime, s.minutesUsed, s.status === 'running', now);
   };
 
   const active = filtered.filter((s) => s.status === 'active').length;
