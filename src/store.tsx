@@ -194,13 +194,16 @@ export function StoreProvider({children}: {children: ReactNode}) {
 
     const applySession = (currentUser: User | null) => {
       if (!active) return;
-      setUser(currentUser);
 
-      void loadWorkspace(currentUser)
-        .catch((error) => console.error('Workspace loading failed:', error))
-        .finally(() => {
-          if (active) setAuthLoading(false);
-        });
+      // Authentication should not wait for workspace/database requests.
+      // This prevents a slow Supabase query from trapping the app on
+      // the "Loading session..." screen after a successful OAuth login.
+      setUser(currentUser);
+      setAuthLoading(false);
+
+      void loadWorkspace(currentUser).catch((error) => {
+        console.error('Workspace loading failed:', error);
+      });
     };
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
