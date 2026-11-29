@@ -185,7 +185,7 @@ export default function GamingPage({ type }: { type: StationType }) {
                       </button>
                     )}
                     <button
-                      onClick={() => endSession(session.id)}
+                      onClick={() => void endSession(session.id)}
                       className="btn flex-1 bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30 hover:bg-rose-500/25"
                     >
                       <Square className="h-4 w-4" /> End
