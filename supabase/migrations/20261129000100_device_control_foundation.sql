@@ -4,6 +4,7 @@ alter table public.stations add constraint stations_station_type_check
   check (station_type = any (array['pc'::text, 'ps5'::text, 'xbox'::text]));
 
 alter table public.sessions
+  add constraint sessions_id_business_id_key unique (id, business_id),
   add column if not exists booked_minutes integer,
   add column if not exists expires_at timestamptz,
   add column if not exists expiry_action text not null default 'manager_confirmation';
@@ -29,7 +30,8 @@ create table if not exists public.gaming_devices (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint gaming_devices_automatic_pc_only
-    check (device_family = 'pc' or control_mode = 'manual')
+    check (device_family = 'pc' or control_mode = 'manual'),
+  constraint gaming_devices_id_business_id_key unique (id, business_id)
 );
 create index if not exists gaming_devices_business_id_idx on public.gaming_devices(business_id);
 create index if not exists gaming_devices_connection_status_idx
@@ -38,8 +40,8 @@ create index if not exists gaming_devices_connection_status_idx
 create table if not exists public.device_commands (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete cascade,
-  device_id uuid not null references public.gaming_devices(id) on delete cascade,
-  session_id uuid references public.sessions(id) on delete set null,
+  device_id uuid not null,
+  session_id uuid,
   command_type text not null check (command_type in (
     'lock_session', 'unlock_session', 'show_expiry_warning',
     'graceful_shutdown', 'request_console_shutdown'
@@ -52,7 +54,13 @@ create table if not exists public.device_commands (
   expires_at timestamptz not null default (now() + interval '2 minutes'),
   completed_at timestamptz,
   result jsonb not null default '{}'::jsonb,
-  idempotency_key text not null unique
+  idempotency_key text not null unique,
+  constraint device_commands_device_business_fk
+    foreign key (device_id, business_id)
+    references public.gaming_devices(id, business_id) on delete cascade,
+  constraint device_commands_session_business_fk
+    foreign key (session_id, business_id)
+    references public.sessions(id, business_id) on delete set null
 );
 create index if not exists device_commands_pending_idx
   on public.device_commands(device_id, requested_at)
