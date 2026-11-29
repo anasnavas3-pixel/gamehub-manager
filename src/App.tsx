@@ -14,7 +14,7 @@ import { StoreProvider, useStore } from '@/store';
 import type { PageKey } from '@/types';
 
 function AuthScreen() {
-  const { signIn, signUp } = useStore();
+  const { signIn, signInWithGoogle, signUp } = useStore();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -22,6 +22,18 @@ function AuthScreen() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setInfo(null);
+    setSubmitting(true);
+    try {
+      const res = await signInWithGoogle();
+      if (res.error) setError(res.error);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -120,6 +132,15 @@ function AuthScreen() {
             {mode === 'signin' ? 'Sign In' : 'Create Account'}
           </button>
         </form>
+
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => void handleGoogleSignIn()}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white py-2.5 text-sm font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-60"
+        >
+          Continue with Google
+        </button>
 
         <div className="mt-5 border-t border-white/5 pt-4 text-center text-xs text-slate-400">
           {mode === 'signin' ? (

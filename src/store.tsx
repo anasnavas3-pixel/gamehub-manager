@@ -28,6 +28,7 @@ interface Store {
   inventory: InventoryItem[];
   expenses: Expense[];
   signIn: (email: string, password: string) => Promise<{error?: string}>;
+  signInWithGoogle: () => Promise<{error?: string}>;
   signUp: (email: string, password: string, fullName: string) => Promise<{error?: string}>;
   signOut: () => Promise<void>;
   createBusiness: (name: string) => Promise<{error?: string}>;
@@ -216,6 +217,16 @@ export function StoreProvider({children}: {children: ReactNode}) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const {error} = await supabase.auth.signInWithPassword({email, password});
+    return error ? {error: error.message} : {};
+  }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    const {error} = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
     return error ? {error: error.message} : {};
   }, []);
 
@@ -535,6 +546,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
     inventory,
     expenses,
     signIn,
+    signInWithGoogle,
     signUp,
     signOut,
     createBusiness,
