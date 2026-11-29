@@ -191,20 +191,36 @@ export function StoreProvider({children}: {children: ReactNode}) {
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(async ({data}) => {
+
+    const applySession = (currentUser: User | null) => {
       if (!active) return;
-      const currentUser = data.session?.user ?? null;
       setUser(currentUser);
-      await loadWorkspace(currentUser);
-      if (active) setAuthLoading(false);
-    });
-    const {data: listener} = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (!active) return;
+
+      void loadWorkspace(currentUser)
+        .catch((error) => console.error('Workspace loading failed:', error))
+        .finally(() => {
+          if (active) setAuthLoading(false);
+        });
+    };
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       const currentUser = session?.user ?? null;
-      setUser(currentUser);
-      await loadWorkspace(currentUser);
-      if (active) setAuthLoading(false);
+      setTimeout(() => applySession(currentUser), 0);
     });
+
+    supabase.auth.getSession()
+      .then(({ data, error }) => {
+        if (error) throw error;
+        applySession(data.session?.user ?? null);
+      })
+      .catch((error) => {
+        console.error('Authentication loading failed:', error);
+        if (active) {
+          setUser(null);
+          setAuthLoading(false);
+        }
+      });
+
     return () => {
       active = false;
       listener.subscription.unsubscribe();
