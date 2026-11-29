@@ -379,10 +379,10 @@ export function StoreProvider({children}: {children: ReactNode}) {
       console.error("Could not start session:", error?.message);
       return;
     }
-    await supabase.from("stations").update({
-      status: "occupied",
-      active_session_id: String(inserted.id),
-    }).eq("id", stationId).eq("business_id", businessId);
+    const {error: stationRuntimeError} = await supabase.rpc("update_station_runtime", {
+      target_station_id: stationId, new_status: "occupied", target_session_id: String(inserted.id),
+    });
+    if (stationRuntimeError) console.error("Station runtime update failed:", stationRuntimeError.message);
     posthog.capture("session_started", {station_type: station.type, booked_minutes: bookedMinutes > 0 ? bookedMinutes : null});
     await loadWorkspace(user);
   }, [businessId, stations, loadWorkspace, user]);
@@ -403,8 +403,10 @@ export function StoreProvider({children}: {children: ReactNode}) {
     }).eq("id", sessionId).eq("business_id", businessId);
     if (error) { console.error("Pause failed:", error.message); return; }
     if (session) {
-      await supabase.from("stations").update({status: "paused"})
-        .eq("id", session.stationId).eq("business_id", businessId);
+      const {error: stationRuntimeError} = await supabase.rpc("update_station_runtime", {
+        target_station_id: session.stationId, new_status: "paused", target_session_id: sessionId,
+      });
+      if (stationRuntimeError) console.error("Station pause state failed:", stationRuntimeError.message);
     }
     await loadWorkspace(user);
   }, [businessId, sessions, loadWorkspace, user]);
@@ -421,8 +423,10 @@ export function StoreProvider({children}: {children: ReactNode}) {
     }).eq("id", sessionId).eq("business_id", businessId);
     if (error) { console.error("Resume failed:", error.message); return; }
     if (session) {
-      await supabase.from("stations").update({status: "occupied"})
-        .eq("id", session.stationId).eq("business_id", businessId);
+      const {error: stationRuntimeError} = await supabase.rpc("update_station_runtime", {
+        target_station_id: session.stationId, new_status: "occupied", target_session_id: sessionId,
+      });
+      if (stationRuntimeError) console.error("Station resume state failed:", stationRuntimeError.message);
     }
     await loadWorkspace(user);
   }, [businessId, sessions, loadWorkspace, user]);
@@ -491,9 +495,10 @@ export function StoreProvider({children}: {children: ReactNode}) {
       console.error("Payment saved, but session status update failed:", sessionError.message);
     }
 
-    await supabase.from("stations").update({
-      status: "available", active_session_id: null,
-    }).eq("id", ended.stationId).eq("business_id", businessId);
+    const {error: stationRuntimeError} = await supabase.rpc("update_station_runtime", {
+      target_station_id: ended.stationId, new_status: "available", target_session_id: null,
+    });
+    if (stationRuntimeError) console.error("Station release failed:", stationRuntimeError.message);
 
     const tx: Transaction = {
       id: String(savedTransaction.id), time: String(savedTransaction.tx_time || paidAt),
