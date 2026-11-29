@@ -10,6 +10,7 @@ import Inventory from '@/pages/Inventory';
 import Expenses from '@/pages/Expenses';
 import Reports from '@/pages/Reports';
 import Settings from '@/pages/Settings';
+import Profile from '@/pages/Profile';
 import { StoreProvider, useStore } from '@/store';
 import type { PageKey } from '@/types';
 
@@ -283,6 +284,8 @@ function AppContent() {
         return <Reports />;
       case 'settings':
         return <Settings />;
+      case 'profile':
+        return <Profile />;
       default:
         return <Dashboard onNavigate={setPage} />;
     }

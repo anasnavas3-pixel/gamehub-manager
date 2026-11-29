@@ -21,6 +21,7 @@ const pageTitles: Record<PageKey, string> = {
   expenses: 'Expenses',
   reports: 'Reports & Analytics',
   settings: 'Settings',
+  profile: 'My Profile',
 };
 
 export default function Layout({ current, onNavigate, children }: LayoutProps) {

@@ -10,6 +10,7 @@ import {
   Wallet,
   BarChart3,
   Settings,
+  UserCircle,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -31,4 +32,5 @@ export const navItems: NavItem[] = [
   { key: 'expenses', label: 'Expenses', icon: Wallet, group: 'manage' },
   { key: 'reports', label: 'Reports', icon: BarChart3, group: 'manage' },
   { key: 'settings', label: 'Settings', icon: Settings, group: 'manage' },
+  { key: 'profile', label: 'My Profile', icon: UserCircle, group: 'manage' },
 ];

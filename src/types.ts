@@ -101,4 +101,5 @@ export type PageKey =
   | 'inventory'
   | 'expenses'
   | 'reports'
-  | 'settings';
+  | 'settings'
+  | 'profile';
