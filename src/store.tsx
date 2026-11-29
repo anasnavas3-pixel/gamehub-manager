@@ -70,6 +70,17 @@ export function StoreProvider({children}: {children: ReactNode}) {
       return;
     }
 
+    const profileName = String(
+      currentUser.user_metadata?.full_name ||
+      currentUser.email?.split("@")[0] ||
+      "User"
+    );
+    const {error: profileError} = await supabase.from("profiles").upsert(
+      {id: currentUser.id, full_name: profileName},
+      {onConflict: "id", ignoreDuplicates: true}
+    );
+    if (profileError) console.error("Profile creation failed:", profileError.message);
+
     const {data: memberRows, error: memberError} = await supabase
       .from("business_members").select("business_id,role")
       .eq("user_id", currentUser.id).limit(1);
@@ -209,15 +220,16 @@ export function StoreProvider({children}: {children: ReactNode}) {
   }, []);
 
   const signUp = useCallback(async (email: string, password: string, fullName: string) => {
-    const {data, error} = await supabase.auth.signUp({email, password});
+    const {data, error} = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: fullName.trim() || email.split("@")[0] }
+      }
+    });
     if (error) return {error: error.message};
-    if (data.user) {
-      const {error: profileError} = await supabase.from("profiles").upsert({
-        id: data.user.id,
-        full_name: fullName.trim() || email.split("@")[0],
-      });
-      if (profileError) return {error: profileError.message};
-    }
+    // Profile creation is deferred until an authenticated session exists.
+    // Email-confirmation sign-ups may return a user without a session.
     return {};
   }, []);
 
