@@ -12,6 +12,7 @@ import {
   BarChart3,
   Settings,
   UserCircle,
+  MonitorCog,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -35,4 +36,5 @@ export const navItems: NavItem[] = [
   { key: 'reports', label: 'Reports', icon: BarChart3, group: 'manage' },
   { key: 'settings', label: 'Settings', icon: Settings, group: 'manage' },
   { key: 'profile', label: 'My Profile', icon: UserCircle, group: 'manage' },
+  { key: 'devices', label: 'Device Control', icon: MonitorCog, group: 'manage' },
 ];
