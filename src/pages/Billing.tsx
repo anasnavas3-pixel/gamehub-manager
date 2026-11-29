@@ -1,8 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Receipt, Search, IndianRupee, Plus, X, Printer, Check } from 'lucide-react';
 import { useStore } from '@/store';
 import { Card, Badge, EmptyState } from '@/components/StatCard';
-import { formatINRExact, formatTime, formatDate } from '@/utils/format';
+import { formatINRExact, formatTime, formatDate, formatDuration, getSessionMinutes } from '@/utils/format';
 import type { Transaction } from '@/types';
 
 const typeTone: Record<Transaction['type'], 'neon' | 'grape' | 'amber' | 'sky'> = {
@@ -47,7 +47,14 @@ export default function Billing() {
     .filter((t) => t.status === 'pending')
     .reduce((s, t) => s + t.amount, 0);
 
-  const openSessions = sessions.filter((s) => s.status === 'running');
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const openSessions = sessions;
 
   const submitInvoice = () => {
     const amount = Number(form.amount);
@@ -89,7 +96,7 @@ export default function Billing() {
         <Card title="Open Sessions — Quick Checkout">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {openSessions.map((s) => {
-              const minutes = s.minutesUsed;
+              const minutes = getSessionMinutes(s.startTime, s.minutesUsed, s.status === 'running', now);
               const amount = (s.ratePerHour / 60) * minutes;
               return (
                 <div
@@ -98,10 +105,10 @@ export default function Billing() {
                 >
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-medium text-white">{s.customerName}</p>
-                    <Badge tone="neon">live</Badge>
+                    <Badge tone={s.status === 'running' ? 'neon' : 'amber'}>{s.status}</Badge>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
-                    {s.stationName} · {Math.floor(minutes / 60)}h {minutes % 60}m
+                    {s.stationName} · {formatDuration(minutes)}
                   </p>
                   <div className="mt-2 flex items-center justify-between">
                     <span className="font-display text-lg font-semibold text-white">

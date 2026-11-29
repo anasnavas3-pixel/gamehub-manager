@@ -12,7 +12,6 @@ import {
 import StatCard, { Card, Badge } from '@/components/StatCard';
 import BarChart from '@/components/BarChart';
 import { useStore } from '@/store';
-import { monthlyRevenueTrend } from '@/data';
 import { formatINR, formatINRExact, formatDuration, formatTime, relativeTime, getSessionMinutes } from '@/utils/format';
 import type { PageKey } from '@/types';
 
@@ -49,6 +48,22 @@ export default function Dashboard({ onNavigate }: { onNavigate: (p: PageKey) => 
   const availableStations = stations.filter((s) => s.status === 'available').length;
   const activeMembers = memberships.filter((m) => m.status === 'active').length;
 
+  const revenueTrend = useMemo(() => {
+    const today = new Date();
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(today);
+      date.setDate(today.getDate() - (6 - index));
+      const dayKey = date.toDateString();
+      const value = transactions
+        .filter((t) => t.status === 'paid' && new Date(t.time).toDateString() === dayKey)
+        .reduce((sum, t) => sum + t.amount, 0);
+      return {
+        label: date.toLocaleDateString('en-IN', { weekday: 'short' }),
+        value,
+      };
+    });
+  }, [transactions]);
+
   const recent = transactions.slice(0, 6);
 
   const stationsOverview = stations.slice(0, 6);
@@ -75,18 +90,16 @@ export default function Dashboard({ onNavigate }: { onNavigate: (p: PageKey) => 
         <StatCard
           label="Today's Revenue"
           value={formatINRExact(todayRevenue)}
-          sub="From sessions, snacks & memberships"
+          sub="Recorded paid transactions"
           icon={IndianRupee}
           accent="neon"
-          trend={{ value: '12.4%', up: true }}
         />
         <StatCard
           label="Monthly Revenue"
           value={formatINR(monthRevenue)}
-          sub="November 2026"
+          sub={new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
           icon={CalendarRange}
           accent="grape"
-          trend={{ value: '8.1%', up: true }}
         />
         <StatCard
           label="Active Sessions"
@@ -109,9 +122,9 @@ export default function Dashboard({ onNavigate }: { onNavigate: (p: PageKey) => 
         <Card
           title="Revenue Trend"
           className="lg:col-span-2"
-          action={<Badge tone="neon">Last 30 days</Badge>}
+          action={<Badge tone="neon">Last 7 days</Badge>}
         >
-          <BarChart data={monthlyRevenueTrend} />
+          <BarChart data={revenueTrend} />
         </Card>
 
         <Card title="Station Status">
