@@ -188,12 +188,67 @@ Deno.serve(async (req: Request) => {
         connection_status: "online", last_seen_at: now, updated_at: now,
       }).eq("id", device.device_id);
 
-      const { data: sessionRows, error: sessionError } = await admin.from("sessions")
-        .select("id,station_id,session_status,status,expires_at,expiry_action")
-        .eq("station_id", (await admin.from("gaming_devices").select("station_id").eq("id", device.device_id).single()).data?.station_id)
+      const { data: deviceRow, error: deviceError } = await admin.from("gaming_devices")
+        .select("station_id,business_id,device_family")
+        .eq("id", device.device_id).single();
+      if (deviceError || !deviceRow) throw deviceError ?? new Error("Device registration not found.");
+
+      const { data: sessionRow, error: sessionError } = await admin.from("sessions")
+        .select("id,station_id,session_status,status,expires_at,expiry_action,start_time,started_at,minutes_used,rate_per_hour,add_ons,customer_name,station_name,business_id")
+        .eq("station_id", deviceRow.station_id)
         .in("session_status", ["running", "paused"])
-        .limit(1);
+        .limit(1).maybeSingle();
       if (sessionError) throw sessionError;
+
+      let currentSession = sessionRow;
+      if (sessionRow && deviceRow.device_family === "pc" &&
+          sessionRow.session_status === "running" && sessionRow.expires_at &&
+          new Date(sessionRow.expires_at).getTime() <= Date.now()) {
+        const startedAt = sessionRow.start_time ?? sessionRow.started_at ?? now;
+        const elapsed = Math.max(0, Math.floor((Date.now() - new Date(startedAt).getTime()) / 60_000));
+        const minutes = Math.max(1, Number(sessionRow.minutes_used ?? 0) + elapsed);
+        const addOns = Array.isArray(sessionRow.add_ons) ? sessionRow.add_ons : [];
+        const addOnTotal = addOns.reduce((sum: number, item: { amount?: number }) => sum + Number(item.amount ?? 0), 0);
+        const amount = Math.round((Number(sessionRow.rate_per_hour ?? 0) / 60) * minutes + addOnTotal);
+        const { data: existingTx } = await admin.from("transactions")
+          .select("id").eq("business_id", deviceRow.business_id)
+          .eq("session_id", sessionRow.id).maybeSingle();
+        if (!existingTx) {
+          const { error: txError } = await admin.from("transactions").insert({
+            business_id: deviceRow.business_id,
+            session_id: sessionRow.id,
+            subtotal: amount,
+            discount_amount: 0,
+            total_amount: amount,
+            payment_method: "cash",
+            tx_time: now,
+            customer_name: sessionRow.customer_name ?? "Guest",
+            station_name: sessionRow.station_name ?? "Gaming station",
+            tx_type: "session",
+            amount,
+            tx_status: "pending",
+          });
+          if (txError && !String(txError.message).toLowerCase().includes("duplicate")) throw txError;
+        }
+        const { error: endError } = await admin.from("sessions").update({
+          status: "completed", session_status: "ended", minutes_used: minutes,
+          calculated_amount: amount, ended_at: now,
+        }).eq("id", sessionRow.id).eq("business_id", deviceRow.business_id);
+        if (endError) throw endError;
+        await admin.from("stations").update({ status: "available", active_session_id: null })
+          .eq("id", deviceRow.station_id).eq("business_id", deviceRow.business_id);
+        await admin.from("device_commands").upsert({
+          business_id: deviceRow.business_id,
+          device_id: device.device_id,
+          session_id: sessionRow.id,
+          command_type: "lock_session",
+          command_status: "queued",
+          requested_by: null,
+          expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+          idempotency_key: `session-expiry-${sessionRow.id}`,
+        }, { onConflict: "idempotency_key", ignoreDuplicates: true });
+        currentSession = null;
+      }
 
       const { data: queued, error: commandError } = await admin.from("device_commands")
         .select("id,command_type,session_id,requested_at,expires_at")
@@ -212,7 +267,7 @@ Deno.serve(async (req: Request) => {
           .select("id,command_type,session_id,requested_at,expires_at").maybeSingle();
         if (row) claimed.push(row);
       }
-      return json({ ok: true, server_time: now, session: sessionRows?.[0] ?? null, commands: claimed });
+      return json({ ok: true, server_time: now, session: currentSession, commands: claimed });
     }
 
     if (action === "acknowledge") {
