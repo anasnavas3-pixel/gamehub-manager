@@ -116,7 +116,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
     const sessionRows = se.data || [];
     setSessions(sessionRows.map((r:any) => ({
       id:String(r.id), stationId:String(r.station_id), stationName:String(r.station_name || ""),
-      stationType:r.station_type === "ps5" ? "ps5" : "pc",
+      stationType:r.station_type === "ps5" ? "ps5" : r.station_type === "xbox" ? "xbox" : "pc",
       customerName:String(r.customer_name || "Guest"),
       startTime:String(r.start_time || r.started_at || nowIso()),
       minutesUsed:Number(r.minutes_used || 0), ratePerHour:Number(r.rate_per_hour || 0),
@@ -129,7 +129,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       const dbStatus = String(r.status || "available");
       return {
         id:String(r.id), name:String(r.name || ""),
-        type:r.station_type === "ps5" ? "ps5" : "pc",
+        type:r.station_type === "ps5" ? "ps5" : r.station_type === "xbox" ? "xbox" : "pc",
         status:active ? "active" : dbStatus === "maintenance" ? "maintenance" :
           dbStatus === "available" ? "available" : dbStatus === "offline" ? "offline" : "available",
         specs:String(r.specs || r.hardware_spec || ""),
