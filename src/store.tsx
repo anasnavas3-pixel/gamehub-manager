@@ -41,6 +41,7 @@ interface Store {
   resumeSession: (sessionId: string) => Promise<void>;
   setStationStatus: (stationId: string, status: GamingStation["status"]) => Promise<void>;
   addTransaction: (t: Omit<Transaction, "id" | "time" | "status"> & {status?: Transaction["status"]}) => Promise<void>;
+  markTransactionPaid: (transactionId: string, method: Transaction["method"]) => Promise<void>;
   addExpense: (e: Omit<Expense, "id">) => Promise<void>;
   addInventoryItem: (i: Omit<InventoryItem, "id">) => Promise<void>;
   adjustStock: (id: string, delta: number) => Promise<void>;
@@ -516,6 +517,16 @@ export function StoreProvider({children}: {children: ReactNode}) {
     await loadWorkspace(user);
   }, [businessId, loadWorkspace, user]);
 
+  const markTransactionPaid = useCallback(async (transactionId: string, method: Transaction["method"]) => {
+    if (!businessId) return;
+    const { error } = await supabase.from("transactions").update({
+      tx_status: "paid",
+      payment_method: method,
+    }).eq("id", transactionId).eq("business_id", businessId).eq("tx_status", "pending");
+    if (error) { console.error("Pending payment update failed:", error.message); return; }
+    await loadWorkspace(user);
+  }, [businessId, loadWorkspace, user]);
+
   const addExpense = useCallback(async (e: Omit<Expense, "id">) => {
     if (!businessId) return;
     const {error} = await supabase.from("expenses").insert({
@@ -637,6 +648,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
     resumeSession,
     setStationStatus,
     addTransaction,
+    markTransactionPaid,
     addExpense,
     addInventoryItem,
     adjustStock,
