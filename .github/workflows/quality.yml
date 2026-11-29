@@ -40,5 +40,16 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Build GameHub Windows agent
-        run: dotnet build agents/windows/GameHubAgent.csproj --configuration Release
+      - name: Publish self-contained Windows agent
+        run: dotnet publish agents/windows/GameHubAgent.csproj --configuration Release --runtime win-x64 --self-contained true --output agents/windows/publish
+      - name: Include installation guide and package agent
+        shell: pwsh
+        run: |
+          Copy-Item agents/windows/README.md agents/windows/publish/README.md
+          Compress-Archive -Path agents/windows/publish/* -DestinationPath gamehub-windows-agent.zip -Force
+      - name: Upload Windows agent package
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamehub-windows-agent
+          path: gamehub-windows-agent.zip
+          retention-days: 30
