@@ -3,6 +3,8 @@ alter table public.stations drop constraint if exists stations_station_type_chec
 alter table public.stations add constraint stations_station_type_check
   check (station_type = any (array['pc'::text, 'ps5'::text, 'xbox'::text]));
 
+alter table public.stations
+  add constraint stations_id_business_id_key unique (id, business_id);
 alter table public.sessions
   add constraint sessions_id_business_id_key unique (id, business_id),
   add column if not exists booked_minutes integer,
@@ -18,7 +20,7 @@ alter table public.sessions add constraint sessions_expiry_action_check
 create table if not exists public.gaming_devices (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete cascade,
-  station_id uuid not null unique references public.stations(id) on delete cascade,
+  station_id uuid not null,
   device_family text not null check (device_family in ('pc', 'ps5', 'xbox')),
   connection_mode text not null default 'wifi' check (connection_mode = 'wifi'),
   control_mode text not null default 'manual' check (control_mode in ('manual', 'automatic')),
@@ -31,7 +33,10 @@ create table if not exists public.gaming_devices (
   updated_at timestamptz not null default now(),
   constraint gaming_devices_automatic_pc_only
     check (device_family = 'pc' or control_mode = 'manual'),
-  constraint gaming_devices_id_business_id_key unique (id, business_id)
+  constraint gaming_devices_id_business_id_key unique (id, business_id),
+  constraint gaming_devices_station_business_fk
+    foreign key (station_id, business_id)
+    references public.stations(id, business_id) on delete cascade
 );
 create index if not exists gaming_devices_business_id_idx on public.gaming_devices(business_id);
 create index if not exists gaming_devices_connection_status_idx
@@ -60,7 +65,7 @@ create table if not exists public.device_commands (
     references public.gaming_devices(id, business_id) on delete cascade,
   constraint device_commands_session_business_fk
     foreign key (session_id, business_id)
-    references public.sessions(id, business_id) on delete set null
+    references public.sessions(id, business_id)
 );
 create index if not exists device_commands_pending_idx
   on public.device_commands(device_id, requested_at)
