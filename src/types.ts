@@ -1,4 +1,4 @@
-export type StationType = 'pc' | 'ps5';
+export type StationType = 'pc' | 'ps5' | 'xbox';
 
 export type StationStatus = 'available' | 'active' | 'maintenance' | 'offline';
 
@@ -95,6 +95,7 @@ export type PageKey =
   | 'dashboard'
   | 'pc'
   | 'ps5'
+  | 'xbox'
   | 'billing'
   | 'customers'
   | 'memberships'
