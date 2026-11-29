@@ -30,7 +30,6 @@ export default function GamingPage({ type }: { type: StationType }) {
 
   const filtered = stations.filter((s) => s.type === type);
   const Icon = type === 'pc' ? Monitor : Gamepad2;
-  const accent = type === 'pc' ? 'neon' : 'grape';
 
   const [startFor, setStartFor] = useState<string | null>(null);
   const [name, setName] = useState('');
