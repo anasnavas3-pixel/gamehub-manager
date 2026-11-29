@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   Monitor,
   Gamepad2,
+  Gamepad,
   Receipt,
   Users,
   Crown,
@@ -11,6 +12,7 @@ import {
   BarChart3,
   Settings,
   UserCircle,
+  MonitorCog,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -25,6 +27,7 @@ export const navItems: NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'main' },
   { key: 'pc', label: 'PC Gaming', icon: Monitor, group: 'main' },
   { key: 'ps5', label: 'PS5 Gaming', icon: Gamepad2, group: 'main' },
+  { key: 'xbox', label: 'Xbox Gaming', icon: Gamepad, group: 'main' },
   { key: 'billing', label: 'Billing', icon: Receipt, group: 'main' },
   { key: 'customers', label: 'Customers', icon: Users, group: 'manage' },
   { key: 'memberships', label: 'Memberships', icon: Crown, group: 'manage' },
@@ -33,4 +36,5 @@ export const navItems: NavItem[] = [
   { key: 'reports', label: 'Reports', icon: BarChart3, group: 'manage' },
   { key: 'settings', label: 'Settings', icon: Settings, group: 'manage' },
   { key: 'profile', label: 'My Profile', icon: UserCircle, group: 'manage' },
+  { key: 'devices', label: 'Device Control', icon: MonitorCog, group: 'manage' },
 ];

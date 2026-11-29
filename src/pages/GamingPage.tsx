@@ -22,6 +22,7 @@ export default function GamingPage({ type }: { type: StationType }) {
     stations,
     sessions,
     startSession,
+    extendSession,
     endSession,
     pauseSession,
     resumeSession,
@@ -33,6 +34,7 @@ export default function GamingPage({ type }: { type: StationType }) {
 
   const [startFor, setStartFor] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState(60);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -74,6 +76,7 @@ export default function GamingPage({ type }: { type: StationType }) {
           const session = sessions.find((se) => se.id === station.sessionId);
           const minutes = session ? liveMinutes(session.id) : 0;
           const liveAmount = session ? (session.ratePerHour / 60) * minutes : 0;
+          const remainingMinutes = session?.expiresAt ? Math.max(0, Math.ceil((new Date(session.expiresAt).getTime() - now) / 60_000)) : null;
 
           const statusTone =
             station.status === 'active'
@@ -145,6 +148,12 @@ export default function GamingPage({ type }: { type: StationType }) {
                     </span>
                     <span>From {formatTime(session.startTime)}</span>
                   </div>
+                  {remainingMinutes !== null && (
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-slate-500">Time remaining</span>
+                      <span className={remainingMinutes <= 5 ? 'font-semibold text-rose-300' : 'font-semibold text-neon-300'}>{formatDuration(remainingMinutes)}</span>
+                    </div>
+                  )}
                   <div className="mt-2 flex items-center justify-between">
                     <span className="text-xs text-slate-500">Running total</span>
                     <span className="font-display text-lg font-semibold text-white">
@@ -160,6 +169,7 @@ export default function GamingPage({ type }: { type: StationType }) {
                     onClick={() => {
                       setStartFor(station.id);
                       setName('');
+                      setDurationMinutes(60);
                     }}
                     className="btn-primary flex-1"
                   >
@@ -181,6 +191,11 @@ export default function GamingPage({ type }: { type: StationType }) {
                         className="btn-secondary flex-1"
                       >
                         <RotateCcw className="h-4 w-4" /> Resume
+                      </button>
+                    )}
+                    {session.bookedMinutes && (
+                      <button onClick={() => void extendSession(session.id, 15)} className="btn-secondary flex-1">
+                        <Clock className="h-4 w-4" /> +15 min
                       </button>
                     )}
                     <button
@@ -216,7 +231,7 @@ export default function GamingPage({ type }: { type: StationType }) {
 
       {filtered.length === 0 && (
         <Card>
-          <EmptyState icon={Icon} message={`No ${type === 'pc' ? 'PC' : 'PS5'} stations configured.`} />
+          <EmptyState icon={Icon} message={`No ${type === 'pc' ? 'PC' : type === 'ps5' ? 'PS5' : 'Xbox'} stations configured.`} />
         </Card>
       )}
 
@@ -252,11 +267,23 @@ export default function GamingPage({ type }: { type: StationType }) {
                 className="input"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
-                    startSession(startFor, name);
+                    startSession(startFor, name, durationMinutes);
                     setStartFor(null);
                   }
                 }}
               />
+            </div>
+            <div className="mt-4">
+              <label className="label">Session duration</label>
+              <select value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} className="input">
+                <option value={30}>30 minutes</option>
+                <option value={60}>1 hour</option>
+                <option value={90}>1 hour 30 minutes</option>
+                <option value={120}>2 hours</option>
+                <option value={180}>3 hours</option>
+                <option value={0}>Open session (no automatic expiry)</option>
+              </select>
+              <p className="mt-1 text-[11px] text-slate-500">PCs lock at expiry when paired. PS5 and Xbox require manager confirmation.</p>
             </div>
             <div className="mt-5 flex gap-2">
               <button onClick={() => setStartFor(null)} className="btn-ghost flex-1">
@@ -264,7 +291,7 @@ export default function GamingPage({ type }: { type: StationType }) {
               </button>
               <button
                 onClick={() => {
-                  startSession(startFor, name);
+                  startSession(startFor, name, durationMinutes);
                   setStartFor(null);
                 }}
                 className="btn-primary flex-1"

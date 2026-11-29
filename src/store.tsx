@@ -34,7 +34,8 @@ interface Store {
   signOut: () => Promise<void>;
   createBusiness: (name: string) => Promise<{error?: string}>;
   refreshData: () => Promise<void>;
-  startSession: (stationId: string, customerName: string) => Promise<void>;
+  startSession: (stationId: string, customerName: string, bookedMinutes?: number) => Promise<void>;
+  extendSession: (sessionId: string, minutes: number) => Promise<void>;
   endSession: (sessionId: string) => Promise<Transaction | undefined>;
   pauseSession: (sessionId: string) => Promise<void>;
   resumeSession: (sessionId: string) => Promise<void>;
@@ -116,10 +117,11 @@ export function StoreProvider({children}: {children: ReactNode}) {
     const sessionRows = se.data || [];
     setSessions(sessionRows.map((r:any) => ({
       id:String(r.id), stationId:String(r.station_id), stationName:String(r.station_name || ""),
-      stationType:r.station_type === "ps5" ? "ps5" : "pc",
+      stationType:r.station_type === "ps5" ? "ps5" : r.station_type === "xbox" ? "xbox" : "pc",
       customerName:String(r.customer_name || "Guest"),
       startTime:String(r.start_time || r.started_at || nowIso()),
-      minutesUsed:Number(r.minutes_used || 0), ratePerHour:Number(r.rate_per_hour || 0),
+      minutesUsed:Number(r.minutes_used || 0), bookedMinutes:r.booked_minutes ? Number(r.booked_minutes) : undefined,
+      expiresAt:r.expires_at ? String(r.expires_at) : null, ratePerHour:Number(r.rate_per_hour || 0),
       addOns:Array.isArray(r.add_ons) ? r.add_ons : [],
       status:r.session_status === "paused" || r.status === "paused" ? "paused" : "running",
     })));
@@ -129,7 +131,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       const dbStatus = String(r.status || "available");
       return {
         id:String(r.id), name:String(r.name || ""),
-        type:r.station_type === "ps5" ? "ps5" : "pc",
+        type:r.station_type === "ps5" ? "ps5" : r.station_type === "xbox" ? "xbox" : "pc",
         status:active ? "active" : dbStatus === "maintenance" ? "maintenance" :
           dbStatus === "available" ? "available" : dbStatus === "offline" ? "offline" : "available",
         specs:String(r.specs || r.hardware_spec || ""),
@@ -320,7 +322,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
     setSettingsState(s);
   }, [businessId]);
 
-  const startSession = useCallback(async (stationId: string, customerName: string) => {
+  const startSession = useCallback(async (stationId: string, customerName: string, bookedMinutes = 60) => {
     if (!businessId) return;
     const station = stations.find((s) => s.id === stationId);
     if (!station || station.status !== "available") return;
@@ -334,6 +336,9 @@ export function StoreProvider({children}: {children: ReactNode}) {
       start_time: startTime,
       started_at: startTime,
       minutes_used: 0,
+      booked_minutes: bookedMinutes > 0 ? bookedMinutes : null,
+      expires_at: bookedMinutes > 0 ? new Date(Date.now() + bookedMinutes * 60_000).toISOString() : null,
+      expiry_action: station.type === 'pc' ? 'lock_session' : 'manager_confirmation',
       rate_per_hour: station.hourlyRate,
       add_ons: [],
       session_status: "running",
@@ -362,6 +367,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       status: "paused",
       session_status: "paused",
       minutes_used: totalMinutes,
+      expires_at: null,
     }).eq("id", sessionId).eq("business_id", businessId);
     if (error) { console.error("Pause failed:", error.message); return; }
     if (session) {
@@ -379,12 +385,27 @@ export function StoreProvider({children}: {children: ReactNode}) {
       status: "active",
       session_status: "running",
       start_time: nowIso(),
+      expires_at: session.bookedMinutes ? new Date(Date.now() + Math.max(1, session.bookedMinutes - session.minutesUsed) * 60_000).toISOString() : null,
     }).eq("id", sessionId).eq("business_id", businessId);
     if (error) { console.error("Resume failed:", error.message); return; }
     if (session) {
       await supabase.from("stations").update({status: "occupied"})
         .eq("id", session.stationId).eq("business_id", businessId);
     }
+    await loadWorkspace(user);
+  }, [businessId, sessions, loadWorkspace, user]);
+
+  const extendSession = useCallback(async (sessionId: string, minutes: number) => {
+    if (!businessId || !Number.isFinite(minutes) || minutes <= 0) return;
+    const session = sessions.find((item) => item.id === sessionId);
+    if (!session || !session.bookedMinutes) return;
+    const currentExpiry = session.expiresAt ? new Date(session.expiresAt).getTime() : Date.now();
+    const base = Math.max(Date.now(), currentExpiry);
+    const { error } = await supabase.from("sessions").update({
+      booked_minutes: session.bookedMinutes + minutes,
+      expires_at: new Date(base + minutes * 60_000).toISOString(),
+    }).eq("id", sessionId).eq("business_id", businessId);
+    if (error) { console.error("Session extension failed:", error.message); return; }
     await loadWorkspace(user);
   }, [businessId, sessions, loadWorkspace, user]);
 
@@ -610,6 +631,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
     createBusiness,
     refreshData,
     startSession,
+    extendSession,
     endSession,
     pauseSession,
     resumeSession,

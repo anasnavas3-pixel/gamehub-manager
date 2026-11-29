@@ -1,4 +1,4 @@
-export type StationType = 'pc' | 'ps5';
+export type StationType = 'pc' | 'ps5' | 'xbox';
 
 export type StationStatus = 'available' | 'active' | 'maintenance' | 'offline';
 
@@ -21,6 +21,8 @@ export interface Session {
   customerName: string;
   startTime: string; // ISO
   minutesUsed: number;
+  bookedMinutes?: number;
+  expiresAt?: string | null;
   ratePerHour: number;
   addOns?: { label: string; amount: number }[];
   status: 'running' | 'paused';
@@ -95,6 +97,7 @@ export type PageKey =
   | 'dashboard'
   | 'pc'
   | 'ps5'
+  | 'xbox'
   | 'billing'
   | 'customers'
   | 'memberships'
@@ -102,4 +105,5 @@ export type PageKey =
   | 'expenses'
   | 'reports'
   | 'settings'
-  | 'profile';
+  | 'profile'
+  | 'devices';
