@@ -37,9 +37,9 @@ if (string.IsNullOrWhiteSpace(config.AgentToken))
 {
     Console.Write("One-time pairing code from GameHub (valid for 5 minutes): ");
     var pairingCode = Console.ReadLine()?.Trim().ToUpperInvariant() ?? "";
-    if (pairingCode.Length != 8)
+    if (pairingCode.Length != 12)
     {
-        Console.WriteLine("Pairing code must contain 8 characters.");
+        Console.WriteLine("Pairing code must contain 12 characters.");
         return;
     }
 
