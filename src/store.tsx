@@ -575,7 +575,9 @@ export function StoreProvider({children}: {children: ReactNode}) {
     if (!businessId) return;
     const {error} = await supabase.from("customers").insert({
       business_id: businessId,
-      user_id: user?.id,
+      // Staff-entered contacts are not authenticated customer accounts.
+      // Link a customer only through a dedicated account-claim flow.
+      user_id: null,
       full_name: c.name,
       name: c.name,
       phone: c.phone,
