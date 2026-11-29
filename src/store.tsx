@@ -5,7 +5,7 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import type { AppSettings, Customer, Expense, InventoryItem, Membership, Session, Transaction, GamingStation } from "@/types";
 
-export type MemberRole = "owner" | "manager" | "customer" | null;
+export type MemberRole = "owner" | "manager" | "staff" | null;
 
 const emptySettings: AppSettings = {
   cafeName: "GameHub Manager", pcHourlyRate: 100, ps5HourlyRate: 150,
@@ -29,9 +29,10 @@ interface Store {
   memberships: Membership[];
   inventory: InventoryItem[];
   expenses: Expense[];
-  signIn: (email: string, password: string) => Promise<{error?: string}>;
   signInWithGoogle: () => Promise<{error?: string}>;
-  signUp: (email: string, password: string, fullName: string) => Promise<{error?: string}>;
+  sendPhoneOtp: (phone: string, fullName: string) => Promise<{error?: string}>;
+  verifyPhoneOtp: (phone: string, token: string) => Promise<{error?: string}>;
+  redeemStoreInvite: (code: string) => Promise<{error?: string}>;
   signOut: () => Promise<void>;
   createBusiness: (name: string) => Promise<{error?: string}>;
   refreshData: () => Promise<void>;
@@ -98,7 +99,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
 
     const member = memberRows?.[0];
     if (!member?.business_id) {
-      setBusinessId(null); setRole("customer");
+      setBusinessId(null); setRole(null);
       setStations([]); setSessions([]); setTransactions([]); setCustomers([]);
       setMemberships([]); setInventory([]); setExpenses([]);
       return;
@@ -251,36 +252,37 @@ export function StoreProvider({children}: {children: ReactNode}) {
     await loadWorkspace(user);
   }, [loadWorkspace, user]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const {error} = await supabase.auth.signInWithPassword({email, password});
-    if (!error) posthog.capture("user_signed_in", {method: "password"});
-    return error ? {error: error.message} : {};
-  }, []);
-
   const signInWithGoogle = useCallback(async () => {
     const {error} = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: {
-        redirectTo: window.location.origin,
-      },
+      options: { redirectTo: window.location.origin },
     });
     return error ? {error: error.message} : {};
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string, fullName: string) => {
-    const {error} = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: fullName.trim() || email.split("@")[0] }
-      }
+  const sendPhoneOtp = useCallback(async (phone: string, fullName: string) => {
+    const normalizedPhone = `+91${phone.replace(/\\D/g, "").slice(-10)}`;
+    const {error} = await supabase.auth.signInWithOtp({
+      phone: normalizedPhone,
+      options: { shouldCreateUser: true, data: { full_name: fullName.trim() || "GameHub User" } },
     });
-    if (error) return {error: error.message};
-    posthog.capture("user_signed_up", {method: "password"});
-    // Profile creation is deferred until an authenticated session exists.
-    // Email-confirmation sign-ups may return a user without a session.
-    return {};
+    return error ? {error: error.message} : {};
   }, []);
+
+  const verifyPhoneOtp = useCallback(async (phone: string, token: string) => {
+    const normalizedPhone = `+91${phone.replace(/\\D/g, "").slice(-10)}`;
+    const {error} = await supabase.auth.verifyOtp({ phone: normalizedPhone, token: token.trim(), type: "sms" });
+    if (!error) posthog.capture("user_signed_in", {method: "phone_otp"});
+    return error ? {error: error.message} : {};
+  }, []);
+
+  const redeemStoreInvite = useCallback(async (code: string) => {
+    if (!user) return {error: "Please sign in first."};
+    const {error} = await supabase.rpc("redeem_store_invite", { invite_code: code.trim() });
+    if (error) return {error: error.message};
+    await loadWorkspace(user);
+    return {};
+  }, [user, loadWorkspace]);
 
   const signOut = useCallback(async () => {
     posthog.capture("user_signed_out");
@@ -658,9 +660,10 @@ export function StoreProvider({children}: {children: ReactNode}) {
     memberships,
     inventory,
     expenses,
-    signIn,
     signInWithGoogle,
-    signUp,
+    sendPhoneOtp,
+    verifyPhoneOtp,
+    redeemStoreInvite,
     signOut,
     createBusiness,
     refreshData,
