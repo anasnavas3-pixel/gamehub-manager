@@ -106,4 +106,5 @@ export type PageKey =
   | 'reports'
   | 'settings'
   | 'profile'
-  | 'devices';
+  | 'devices'
+  | 'team';
